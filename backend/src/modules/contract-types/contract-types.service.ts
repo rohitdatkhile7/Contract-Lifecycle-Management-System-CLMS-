@@ -11,7 +11,10 @@ export class ContractTypesService {
         ...(includeInactive ? {} : { isActive: true }),
       },
       include: {
-        _count: { select: { contracts: { where: { deletedAt: null } } } },
+        defaultTemplate: { select: { id: true, name: true, code: true, currentVersionId: true } },
+        defaultForm: { select: { id: true, name: true, code: true, currentVersionId: true } },
+        defaultWorkflow: { select: { id: true, name: true, code: true, currentVersionId: true } },
+        _count: { select: { contracts: { where: { deletedAt: null } }, contractRequests: true } },
       },
       orderBy: [{ isSystem: 'desc' }, { name: 'asc' }],
     });
@@ -20,7 +23,19 @@ export class ContractTypesService {
   async createType(
     organizationId: string,
     actorId: string,
-    input: { name: string; code: string; description?: string }
+    input: {
+      name: string;
+      code: string;
+      category?: string;
+      description?: string;
+      defaultTemplateId?: string | null;
+      defaultFormId?: string | null;
+      defaultWorkflowId?: string | null;
+      defaultClauseIds?: string[];
+      requiredMetadataFields?: string[];
+      allowedDepartmentIds?: string[];
+      allowedRoleIds?: string[];
+    }
   ) {
     return prisma.$transaction(async (tx) => {
       const created = await tx.contractType.create({
@@ -28,8 +43,21 @@ export class ContractTypesService {
           organizationId,
           name: input.name.trim(),
           code: input.code.toUpperCase().trim(),
+          category: input.category || 'COMMERCIAL',
           description: input.description,
+          defaultTemplateId: input.defaultTemplateId ?? null,
+          defaultFormId: input.defaultFormId ?? null,
+          defaultWorkflowId: input.defaultWorkflowId ?? null,
+          defaultClauseIds: (input.defaultClauseIds ?? []) as Prisma.InputJsonValue,
+          requiredMetadataFields: (input.requiredMetadataFields ?? []) as Prisma.InputJsonValue,
+          allowedDepartmentIds: (input.allowedDepartmentIds ?? []) as Prisma.InputJsonValue,
+          allowedRoleIds: (input.allowedRoleIds ?? []) as Prisma.InputJsonValue,
           isSystem: false,
+        },
+        include: {
+          defaultTemplate: { select: { id: true, name: true, code: true, currentVersionId: true } },
+          defaultForm: { select: { id: true, name: true, code: true, currentVersionId: true } },
+          defaultWorkflow: { select: { id: true, name: true, code: true, currentVersionId: true } },
         },
       });
       await auditLogService.record(
@@ -51,7 +79,19 @@ export class ContractTypesService {
     organizationId: string,
     id: string,
     actorId: string,
-    input: { name?: string; description?: string | null; isActive?: boolean }
+    input: {
+      name?: string;
+      category?: string;
+      description?: string | null;
+      defaultTemplateId?: string | null;
+      defaultFormId?: string | null;
+      defaultWorkflowId?: string | null;
+      defaultClauseIds?: string[];
+      requiredMetadataFields?: string[];
+      allowedDepartmentIds?: string[];
+      allowedRoleIds?: string[];
+      isActive?: boolean;
+    }
   ) {
     const existing = await prisma.contractType.findFirst({ where: { id, organizationId } });
     if (!existing) throw AppError.notFound('Contract type not found');
@@ -59,7 +99,32 @@ export class ContractTypesService {
     return prisma.$transaction(async (tx) => {
       const updated = await tx.contractType.update({
         where: { id },
-        data: input,
+        data: {
+          ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.defaultTemplateId !== undefined ? { defaultTemplateId: input.defaultTemplateId } : {}),
+          ...(input.defaultFormId !== undefined ? { defaultFormId: input.defaultFormId } : {}),
+          ...(input.defaultWorkflowId !== undefined ? { defaultWorkflowId: input.defaultWorkflowId } : {}),
+          ...(input.defaultClauseIds !== undefined
+            ? { defaultClauseIds: input.defaultClauseIds as Prisma.InputJsonValue }
+            : {}),
+          ...(input.requiredMetadataFields !== undefined
+            ? { requiredMetadataFields: input.requiredMetadataFields as Prisma.InputJsonValue }
+            : {}),
+          ...(input.allowedDepartmentIds !== undefined
+            ? { allowedDepartmentIds: input.allowedDepartmentIds as Prisma.InputJsonValue }
+            : {}),
+          ...(input.allowedRoleIds !== undefined
+            ? { allowedRoleIds: input.allowedRoleIds as Prisma.InputJsonValue }
+            : {}),
+          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        },
+        include: {
+          defaultTemplate: { select: { id: true, name: true, code: true, currentVersionId: true } },
+          defaultForm: { select: { id: true, name: true, code: true, currentVersionId: true } },
+          defaultWorkflow: { select: { id: true, name: true, code: true, currentVersionId: true } },
+        },
       });
       await auditLogService.record(
         {

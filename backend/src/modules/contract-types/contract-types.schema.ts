@@ -4,12 +4,28 @@ import { CustomFieldType } from '@prisma/client';
 export const createContractTypeSchema = z.object({
   name: z.string().min(2).max(120),
   code: z.string().min(2).max(50).regex(/^[A-Z0-9_-]+$/),
+  category: z.string().min(2).max(80).default('COMMERCIAL'),
   description: z.string().max(1000).optional(),
+  defaultTemplateId: z.string().uuid().nullable().optional(),
+  defaultFormId: z.string().uuid().nullable().optional(),
+  defaultWorkflowId: z.string().uuid().nullable().optional(),
+  defaultClauseIds: z.array(z.string().uuid()).default([]),
+  requiredMetadataFields: z.array(z.string()).default([]),
+  allowedDepartmentIds: z.array(z.string().uuid()).default([]),
+  allowedRoleIds: z.array(z.string().uuid()).default([]),
 });
 
 export const updateContractTypeSchema = z.object({
   name: z.string().min(2).max(120).optional(),
+  category: z.string().min(2).max(80).optional(),
   description: z.string().max(1000).nullable().optional(),
+  defaultTemplateId: z.string().uuid().nullable().optional(),
+  defaultFormId: z.string().uuid().nullable().optional(),
+  defaultWorkflowId: z.string().uuid().nullable().optional(),
+  defaultClauseIds: z.array(z.string().uuid()).optional(),
+  requiredMetadataFields: z.array(z.string()).optional(),
+  allowedDepartmentIds: z.array(z.string().uuid()).optional(),
+  allowedRoleIds: z.array(z.string().uuid()).optional(),
   isActive: z.boolean().optional(),
 });
 

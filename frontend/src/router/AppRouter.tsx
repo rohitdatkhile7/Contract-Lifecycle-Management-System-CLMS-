@@ -22,6 +22,14 @@ import {
   NotificationsPage,
   OrganizationSettingsPage,
 } from '../features/admin/AdminAndSystemPages';
+import { RequestDetailPage, RequestsListPage } from '../features/requests/RequestsPages';
+import { TasksPage } from '../features/tasks/TasksPage';
+import { ContractTypesConfigPage } from '../features/contract-types/ContractTypesConfigPage';
+import { FormBuilderPage, FormsListPage } from '../features/forms/FormBuilderPages';
+import { TemplateBuilderPage, TemplatesListPage } from '../features/templates/TemplatesPages';
+import { ClauseLibraryPage } from '../features/clauses/ClauseLibraryPage';
+import { DraftingWorkspacePage } from '../features/drafting/DraftingWorkspacePage';
+import { WorkflowBuilderPage, WorkflowsListPage } from '../features/workflows/WorkflowsPages';
 
 export function AppRouter() {
   return (
@@ -125,21 +133,109 @@ export function AppRouter() {
         />
         <Route path="profile" element={<UserProfilePage />} />
 
-        {/* Future Phase Modules (Navigation & Architecture Ready) */}
+        {/* Phase 2 Modules */}
         <Route
           path="requests"
           element={
-            <FutureModulePage
-              title="Contract Requests & Self-Service Intake"
-              phase="Planned: Phase 2"
-              description="Dynamic business intake forms, automated template assembly, and clause library governance."
-              capabilities={[
-                'Self-service intake questionnaires per department & contract type',
-                'Automated template generation with dynamic variable substitution',
-                'Centralized Legal Clause Library with approved fallback clauses',
-                'Seamless conversion from approved request into active contract record',
-              ]}
-            />
+            <ProtectedRoute permission="requests:read">
+              <RequestsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="my-requests"
+          element={
+            <ProtectedRoute permission="requests:read">
+              <RequestsListPage mineOnly />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="requests/:id"
+          element={
+            <ProtectedRoute permission="requests:read">
+              <RequestDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="tasks"
+          element={
+            <ProtectedRoute permission="tasks:read">
+              <TasksPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="contract-types"
+          element={
+            <ProtectedRoute permission="contracts:read">
+              <ContractTypesConfigPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="forms"
+          element={
+            <ProtectedRoute permission="forms:read">
+              <FormsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="forms/:id/builder"
+          element={
+            <ProtectedRoute permission="forms:read">
+              <FormBuilderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="templates"
+          element={
+            <ProtectedRoute permission="templates:read">
+              <TemplatesListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="templates/:id/builder"
+          element={
+            <ProtectedRoute permission="templates:read">
+              <TemplateBuilderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="clauses"
+          element={
+            <ProtectedRoute permission="clauses:read">
+              <ClauseLibraryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="contracts/:id/draft"
+          element={
+            <ProtectedRoute permission="drafts:read">
+              <DraftingWorkspacePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="workflows"
+          element={
+            <ProtectedRoute permission="workflows:read">
+              <WorkflowsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="workflows/:id/builder"
+          element={
+            <ProtectedRoute permission="workflows:read">
+              <WorkflowBuilderPage />
+            </ProtectedRoute>
           }
         />
         <Route

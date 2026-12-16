@@ -2,6 +2,7 @@ import cron, { ScheduledTask } from 'node-cron';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { notificationsService } from '../modules/notifications/notifications.service';
+import { tasksService } from '../modules/tasks/tasks.service';
 
 let reminderTask: ScheduledTask | null = null;
 
@@ -24,8 +25,9 @@ export function startBackgroundJobs(): void {
   reminderTask = cron.schedule(expr, async () => {
     try {
       await notificationsService.runExpirationReminderSweep();
+      await tasksService.markOverdueSweep();
     } catch (err) {
-      logger.error('Scheduled expiration reminder sweep failed', { err });
+      logger.error('Scheduled background sweep failed', { err });
     }
   });
 
@@ -33,6 +35,9 @@ export function startBackgroundJobs(): void {
   setTimeout(() => {
     notificationsService.runExpirationReminderSweep().catch((err) => {
       logger.error('Initial expiration reminder sweep failed', { err });
+    });
+    tasksService.markOverdueSweep().catch((err) => {
+      logger.error('Initial overdue task sweep failed', { err });
     });
   }, 10_000).unref();
 

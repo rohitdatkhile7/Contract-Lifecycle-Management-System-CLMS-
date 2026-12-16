@@ -28,6 +28,29 @@ import dashboardRoutes from './modules/dashboard/dashboard.routes';
 import notificationsRoutes from './modules/notifications/notifications.routes';
 import auditLogsRoutes from './modules/audit-logs/audit-logs.routes';
 
+// Phase 2 Modules
+import formsRoutes from './modules/forms/forms.routes';
+import requestsRoutes from './modules/requests/requests.routes';
+import templatesRoutes from './modules/templates/templates.routes';
+import clausesRoutes from './modules/clauses/clauses.routes';
+import draftingRoutes from './modules/drafting/drafting.routes';
+import workflowsRoutes from './modules/workflows/workflows.routes';
+import tasksRoutes from './modules/tasks/tasks.routes';
+import { registerRequestWorkflowStarter } from './modules/requests/requests.service';
+import { workflowEngineService } from './modules/workflows/workflow-engine.service';
+
+registerRequestWorkflowStarter(async (params) => {
+  await workflowEngineService.startInstance({
+    organizationId: params.organizationId,
+    workflowId: params.workflowId,
+    contractId: params.contractId,
+    requestId: params.requestId,
+    actorId: params.actorId,
+    contextData: params.contextData,
+    idempotencyKey: `req_submit:${params.requestId}`,
+  });
+});
+
 export function createApp() {
   const app = express();
 
@@ -71,6 +94,15 @@ export function createApp() {
   api.use('/dashboard', dashboardRoutes);
   api.use('/notifications', notificationsRoutes);
   api.use('/audit-logs', auditLogsRoutes);
+
+  // Phase 2 API Routes
+  api.use('/forms', formsRoutes);
+  api.use('/requests', requestsRoutes);
+  api.use('/templates', templatesRoutes);
+  api.use('/clauses', clausesRoutes);
+  api.use('/drafts', draftingRoutes);
+  api.use('/workflows', workflowsRoutes);
+  api.use('/tasks', tasksRoutes);
 
   app.use(env.API_PREFIX, api);
 

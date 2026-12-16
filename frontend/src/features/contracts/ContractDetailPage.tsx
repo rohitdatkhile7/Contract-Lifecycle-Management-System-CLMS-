@@ -228,6 +228,14 @@ export function ContractDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <PermissionGate permission="drafts:read">
+            <Link
+              to={`/contracts/${contract.id}/draft`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700"
+            >
+              <Edit3 className="h-3.5 w-3.5" /> Drafting Workspace
+            </Link>
+          </PermissionGate>
           <PermissionGate permission="contracts:update">
             <select
               value=""

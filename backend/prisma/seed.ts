@@ -9,6 +9,7 @@ import {
 } from '../src/constants/permissions';
 import { hashPassword } from '../src/utils/crypto';
 import { notificationsService } from '../src/modules/notifications/notifications.service';
+import { seedPhase2ForOrganization } from './seed-phase2';
 
 async function seed() {
   console.log('Seeding Enterprise CLMS database...');
@@ -30,7 +31,8 @@ async function seed() {
   });
   if (existingOrg) {
     await notificationsService.runExpirationReminderSweep(existingOrg.id);
-    console.log('Demo organization already seeded. Ensured reminder notifications.');
+    await seedPhase2ForOrganization(existingOrg.id);
+    console.log('Demo organization already seeded. Ensured reminder notifications and Phase 2 defaults.');
     return;
   }
 
@@ -540,6 +542,7 @@ async function seed() {
 
   // Trigger expiration sweep to populate realistic upcoming expiration reminders
   await notificationsService.runExpirationReminderSweep(org.id);
+  await seedPhase2ForOrganization(org.id);
 
   console.log('Seed completed successfully for Acme Enterprise Corp (admin@acme-clms.com / Enterprise@123)');
 }

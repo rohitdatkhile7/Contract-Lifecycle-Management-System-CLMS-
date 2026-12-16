@@ -73,7 +73,132 @@ enum NotificationType {
   CONTRACT_ASSIGNED
   CONTRACT_EXPIRING
   DOCUMENT_UPLOADED
+  REQUEST_SUBMITTED
+  REQUEST_ASSIGNED
+  DRAFTING_STARTED
+  TASK_ASSIGNED
+  TASK_DUE_SOON
+  TASK_OVERDUE
+  DOCUMENT_GENERATED
+  DRAFT_VERSION_CREATED
+  WORKFLOW_COMPLETED
   SYSTEM
+}
+
+// ============================================================================
+// PHASE 2 ENUMS
+// ============================================================================
+
+enum ContractRequestStatus {
+  DRAFT
+  SUBMITTED
+  PROCESSING
+  ASSIGNED
+  IN_DRAFTING
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum TemplateStatus {
+  DRAFT
+  REVIEW_READY
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FormVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FormFieldType {
+  SHORT_TEXT
+  LONG_TEXT
+  NUMBER
+  CURRENCY
+  DATE
+  DROPDOWN
+  MULTI_SELECT
+  CHECKBOX
+  RADIO
+  EMAIL
+  PHONE
+  ADDRESS
+  COUNTERPARTY_SELECTOR
+  DEPARTMENT_SELECTOR
+  USER_SELECTOR
+  ATTACHMENT_UPLOAD
+}
+
+enum ClauseStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum ClauseRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum WorkflowVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum WorkflowStepType {
+  START
+  INTAKE_VALIDATION
+  ASSIGN_OWNER
+  DRAFTING_TASK
+  DATA_COLLECTION
+  DOCUMENT_GENERATION
+  MANUAL_REVIEW_PREP
+  CONDITIONAL_BRANCH
+  NOTIFICATION
+  END
+}
+
+enum WorkflowAssignmentType {
+  SPECIFIC_USER
+  ROLE
+  DEPARTMENT
+  CONTRACT_OWNER
+  REQUESTER
+  CONDITIONAL
+}
+
+enum WorkflowInstanceStatus {
+  RUNNING
+  WAITING_TASK
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  OVERDUE
+}
+
+enum DocumentOutputFormat {
+  DOCX
+  PDF
+}
+
+enum GenerationJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
 }
 
 // ============================================================================
@@ -109,6 +234,17 @@ model Organization {
   contractDocuments    ContractDocument[]
   notifications        Notification[]
   auditLogs            AuditLog[]
+
+  // Phase 2 Relations
+  requestForms         RequestForm[]
+  contractRequests     ContractRequest[]
+  documentTemplates    DocumentTemplate[]
+  clauseCategories     ClauseCategory[]
+  clauses              ClauseLibrary[]
+  contractDrafts       ContractDraft[]
+  workflowDefinitions  WorkflowDefinition[]
+  workflowInstances    WorkflowInstance[]
+  tasks                Task[]
 
   @@map("organizations")
 }
@@ -183,6 +319,15 @@ model User {
   notifications          Notification[]
   notificationPreference NotificationPreference?
   auditLogs              AuditLog[]
+
+  // Phase 2 Relations
+  requestedContracts     ContractRequest[]       @relation("RequestRequester")
+  assignedRequests       ContractRequest[]       @relation("RequestOwner")
+  createdTemplates       DocumentTemplate[]      @relation("TemplateCreator")
+  ownedClauses           ClauseLibrary[]         @relation("ClauseOwner")
+  draftAuthors           ContractDraftVersion[]  @relation("DraftVersionAuthor")
+  assignedTasks          Task[]                  @relation("TaskAssignee")
+  createdTasks           Task[]                  @relation("TaskCreator")
 
   @@unique([organizationId, email])
   @@index([organizationId, isActive])
@@ -311,18 +456,30 @@ model Counterparty {
 // ============================================================================
 
 model ContractType {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String   @map("organization_id") @db.Uuid
-  name           String   @db.VarChar(120)
-  code           String   @db.VarChar(50)
-  description    String?  @db.Text
-  isSystem       Boolean  @default(false) @map("is_system")
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String   @id @default(uuid()) @db.Uuid
+  organizationId         String   @map("organization_id") @db.Uuid
+  name                   String   @db.VarChar(120)
+  code                   String   @db.VarChar(50)
+  category               String   @default("COMMERCIAL") @db.VarChar(80)
+  description            String?  @db.Text
+  defaultTemplateId      String?  @map("default_template_id") @db.Uuid
+  defaultFormId          String?  @map("default_form_id") @db.Uuid
+  defaultWorkflowId      String?  @map("default_workflow_id") @db.Uuid
+  defaultClauseIds       Json     @default("[]") @map("default_clause_ids")
+  requiredMetadataFields Json     @default("[]") @map("required_metadata_fields")
+  allowedDepartmentIds   Json     @default("[]") @map("allowed_department_ids")
+  allowedRoleIds         Json     @default("[]") @map("allowed_role_ids")
+  isSystem               Boolean  @default(false) @map("is_system")
+  isActive               Boolean  @default(true) @map("is_active")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  contracts    Contract[]
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contracts       Contract[]
+  contractRequests ContractRequest[]
+  defaultTemplate DocumentTemplate?  @relation("ContractTypeDefaultTemplate", fields: [defaultTemplateId], references: [id], onDelete: SetNull)
+  defaultForm     RequestForm?       @relation("ContractTypeDefaultForm", fields: [defaultFormId], references: [id], onDelete: SetNull)
+  defaultWorkflow WorkflowDefinition? @relation("ContractTypeDefaultWorkflow", fields: [defaultWorkflowId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
@@ -364,6 +521,13 @@ model Contract {
   documents         ContractDocument[]
   customFieldValues ContractCustomFieldValue[]
   notifications     Notification[]
+
+  // Phase 2 Relations
+  requests          ContractRequest[]
+  clauseInstances   ContractClauseInstance[]
+  drafts            ContractDraft[]
+  workflowInstances WorkflowInstance[]
+  tasks             Task[]
 
   @@unique([organizationId, contractNumber])
   @@index([organizationId, status, deletedAt])
@@ -450,6 +614,7 @@ model ContractVersion {
 
   document  ContractDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
   createdBy User             @relation("VersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  generationRecord DocumentGenerationRecord?
 
   @@unique([documentId, versionNumber])
   @@index([documentId])
@@ -522,4 +687,655 @@ model AuditLog {
   @@index([organizationId, entityType, entityId])
   @@index([organizationId, actorId])
   @@map("audit_logs")
+}
+
+
+// ============================================================================
+// PHASE 2: DYNAMIC FORMS, CONTRACT REQUESTS, TEMPLATES, CLAUSES, DRAFTING, WORKFLOWS, TASKS
+// ============================================================================
+
+model RequestForm {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  name             String   @db.VarChar(200)
+  code             String   @db.VarChar(80)
+  description      String?  @db.Text
+  currentVersionId String?  @map("current_version_id") @db.Uuid
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization         Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions             RequestFormVersion[]
+  defaultForTypes      ContractType[]       @relation("ContractTypeDefaultForm")
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("request_forms")
+}
+
+model RequestFormVersion {
+  id            String            @id @default(uuid()) @db.Uuid
+  formId        String            @map("form_id") @db.Uuid
+  versionNumber Int               @map("version_number")
+  status        FormVersionStatus @default(DRAFT)
+  logicRules    Json              @default("[]") @map("logic_rules")
+  publishedAt   DateTime?         @map("published_at") @db.Timestamptz(6)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  form        RequestForm             @relation(fields: [formId], references: [id], onDelete: Cascade)
+  fields      RequestFormField[]
+  submissions RequestFormSubmission[]
+  requests    ContractRequest[]
+
+  @@unique([formId, versionNumber])
+  @@index([formId, status])
+  @@map("request_form_versions")
+}
+
+model RequestFormField {
+  id              String        @id @default(uuid()) @db.Uuid
+  formVersionId   String        @map("form_version_id") @db.Uuid
+  fieldKey        String        @map("field_key") @db.VarChar(80)
+  label           String        @db.VarChar(150)
+  fieldType       FormFieldType @map("field_type")
+  description     String?       @db.Text
+  placeholder     String?       @db.VarChar(250)
+  isRequired      Boolean       @default(false) @map("is_required")
+  isReadOnly      Boolean       @default(false) @map("is_read_only")
+  defaultValue    String?       @map("default_value") @db.Text
+  validationRules Json          @default("{}") @map("validation_rules")
+  options         Json          @default("[]")
+  visibilityRule  Json?         @map("visibility_rule")
+  contractMapping String?       @map("contract_mapping") @db.VarChar(120)
+  variableMapping String?       @map("variable_mapping") @db.VarChar(120)
+  displayOrder    Int           @default(0) @map("display_order")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  formVersion RequestFormVersion @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([formVersionId, fieldKey])
+  @@index([formVersionId, displayOrder])
+  @@map("request_form_fields")
+}
+
+model ContractRequest {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @map("organization_id") @db.Uuid
+  requestNumber   String                @map("request_number") @db.VarChar(80)
+  title           String                @db.VarChar(300)
+  description     String?               @db.Text
+  contractTypeId  String                @map("contract_type_id") @db.Uuid
+  formVersionId   String?               @map("form_version_id") @db.Uuid
+  counterpartyId  String?               @map("counterparty_id") @db.Uuid
+  departmentId    String?               @map("department_id") @db.Uuid
+  requesterId     String                @map("requester_id") @db.Uuid
+  assignedOwnerId String?               @map("assigned_owner_id") @db.Uuid
+  contractId      String?               @map("contract_id") @db.Uuid
+  status          ContractRequestStatus @default(DRAFT)
+  priority        ContractPriority      @default(MEDIUM)
+  estimatedValue  Decimal?              @map("estimated_value") @db.Decimal(18, 2)
+  currency        String                @default("USD") @db.VarChar(3)
+  targetDate      DateTime?             @map("target_date") @db.Timestamptz(6)
+  idempotencyKey  String?               @unique @map("idempotency_key") @db.VarChar(150)
+  rejectionReason String?               @map("rejection_reason") @db.Text
+  submittedAt     DateTime?             @map("submitted_at") @db.Timestamptz(6)
+  completedAt     DateTime?             @map("completed_at") @db.Timestamptz(6)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization      Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contractType      ContractType                @relation(fields: [contractTypeId], references: [id], onDelete: Restrict)
+  formVersion       RequestFormVersion?         @relation(fields: [formVersionId], references: [id], onDelete: SetNull)
+  requester         User                        @relation("RequestRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedOwner     User?                       @relation("RequestOwner", fields: [assignedOwnerId], references: [id], onDelete: SetNull)
+  contract          Contract?                   @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  versions          ContractRequestVersion[]
+  attachments       ContractRequestAttachment[]
+  submission        RequestFormSubmission?
+  workflowInstances WorkflowInstance[]
+
+  @@unique([organizationId, requestNumber])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, requesterId])
+  @@index([organizationId, contractTypeId])
+  @@map("contract_requests")
+}
+
+model RequestFormSubmission {
+  id            String   @id @default(uuid()) @db.Uuid
+  requestId     String   @unique @map("request_id") @db.Uuid
+  formVersionId String   @map("form_version_id") @db.Uuid
+  values        Json     @default("{}")
+  submittedAt   DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  request     ContractRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  formVersion RequestFormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+
+  @@map("request_form_submissions")
+}
+
+model ContractRequestVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  requestId     String   @map("request_id") @db.Uuid
+  versionNumber Int      @map("version_number")
+  snapshot      Json
+  changedById   String   @map("changed_by_id") @db.Uuid
+  changeNote    String?  @map("change_note") @db.VarChar(300)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request ContractRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, versionNumber])
+  @@map("contract_request_versions")
+}
+
+model ContractRequestAttachment {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  requestId       String   @map("request_id") @db.Uuid
+  fileName        String   @map("file_name") @db.VarChar(300)
+  mimeType        String   @map("mime_type") @db.VarChar(150)
+  fileSize        Int      @map("file_size")
+  storageProvider String   @map("storage_provider") @db.VarChar(30)
+  storageKey      String   @map("storage_key") @db.VarChar(500)
+  uploadedById    String   @map("uploaded_by_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request ContractRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@map("contract_request_attachments")
+}
+
+// ============================================================================
+// MODULE C: DOCUMENT TEMPLATE MANAGEMENT
+// ============================================================================
+
+model DocumentTemplate {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  name             String   @db.VarChar(200)
+  code             String   @db.VarChar(80)
+  description      String?  @db.Text
+  contractTypeId   String?  @map("contract_type_id") @db.Uuid
+  currentVersionId String?  @map("current_version_id") @db.Uuid
+  createdById      String   @map("created_by_id") @db.Uuid
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy       User                      @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  versions        DocumentTemplateVersion[]
+  defaultForTypes ContractType[]            @relation("ContractTypeDefaultTemplate")
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("document_templates")
+}
+
+model DocumentTemplateVersion {
+  id            String         @id @default(uuid()) @db.Uuid
+  templateId    String         @map("template_id") @db.Uuid
+  versionNumber Int            @map("version_number")
+  status        TemplateStatus @default(DRAFT)
+  contentJson   Json           @map("content_json")
+  headerText    String?        @map("header_text") @db.VarChar(300)
+  footerText    String?        @map("footer_text") @db.VarChar(300)
+  clauseIds     Json           @default("[]") @map("clause_ids")
+  stylingConfig Json           @default("{}") @map("styling_config")
+  changeSummary String?        @map("change_summary") @db.VarChar(500)
+  publishedAt   DateTime?      @map("published_at") @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  template      DocumentTemplate       @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  fields        TemplateField[]
+  conditions    TemplateCondition[]
+  draftVersions ContractDraftVersion[]
+
+  @@unique([templateId, versionNumber])
+  @@index([templateId, status])
+  @@map("document_template_versions")
+}
+
+model TemplateField {
+  id                String        @id @default(uuid()) @db.Uuid
+  templateVersionId String        @map("template_version_id") @db.Uuid
+  fieldKey          String        @map("field_key") @db.VarChar(100)
+  label             String        @db.VarChar(150)
+  fieldType         FormFieldType @default(SHORT_TEXT) @map("field_type")
+  variablePath      String        @map("variable_path") @db.VarChar(150)
+  isRequired        Boolean       @default(false) @map("is_required")
+  defaultValue      String?       @map("default_value") @db.Text
+  displayOrder      Int           @default(0) @map("display_order")
+
+  templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+  options         TemplateFieldOption[]
+
+  @@unique([templateVersionId, fieldKey])
+  @@map("template_fields")
+}
+
+model TemplateFieldOption {
+  id              String @id @default(uuid()) @db.Uuid
+  templateFieldId String @map("template_field_id") @db.Uuid
+  label           String @db.VarChar(150)
+  value           String @db.VarChar(150)
+  displayOrder    Int    @default(0) @map("display_order")
+
+  templateField TemplateField @relation(fields: [templateFieldId], references: [id], onDelete: Cascade)
+
+  @@map("template_field_options")
+}
+
+model TemplateCondition {
+  id                String @id @default(uuid()) @db.Uuid
+  templateVersionId String @map("template_version_id") @db.Uuid
+  name              String @db.VarChar(150)
+  targetBlockKey    String @map("target_block_key") @db.VarChar(120)
+  ruleJson          Json   @map("rule_json")
+  action            String @default("SHOW") @db.VarChar(40)
+
+  templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+
+  @@map("template_conditions")
+}
+
+// ============================================================================
+// MODULE E: CENTRALIZED CLAUSE LIBRARY & SNAPSHOTS
+// ============================================================================
+
+model ClauseCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  code           String   @db.VarChar(60)
+  description    String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clauses      ClauseLibrary[]
+
+  @@unique([organizationId, code])
+  @@map("clause_categories")
+}
+
+model ClauseLibrary {
+  id                      String          @id @default(uuid()) @db.Uuid
+  organizationId          String          @map("organization_id") @db.Uuid
+  categoryId              String          @map("category_id") @db.Uuid
+  parentClauseId          String?         @map("parent_clause_id") @db.Uuid
+  code                    String          @db.VarChar(80)
+  title                   String          @db.VarChar(200)
+  description             String?         @db.Text
+  clauseType              String          @default("STANDARD") @map("clause_type") @db.VarChar(60)
+  jurisdiction            String?         @db.VarChar(120)
+  language                String          @default("en") @db.VarChar(20)
+  riskLevel               ClauseRiskLevel @default(LOW) @map("risk_level")
+  applicableContractTypes Json            @default("[]") @map("applicable_contract_types")
+  ownerId                 String          @map("owner_id") @db.Uuid
+  status                  ClauseStatus    @default(DRAFT)
+  currentVersionId        String?         @map("current_version_id") @db.Uuid
+  createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category     ClauseCategory           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  parentClause ClauseLibrary?           @relation("ClauseVariants", fields: [parentClauseId], references: [id], onDelete: SetNull)
+  variants     ClauseLibrary[]          @relation("ClauseVariants")
+  owner        User                     @relation("ClauseOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  versions     ClauseVersion[]
+  instances    ContractClauseInstance[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, categoryId, status])
+  @@map("clause_library")
+}
+
+model ClauseVersion {
+  id            String       @id @default(uuid()) @db.Uuid
+  clauseId      String       @map("clause_id") @db.Uuid
+  versionNumber Int          @map("version_number")
+  status        ClauseStatus @default(DRAFT)
+  contentText   String       @map("content_text") @db.Text
+  contentJson   Json?        @map("content_json")
+  changeSummary String?      @map("change_summary") @db.VarChar(500)
+  publishedAt   DateTime?    @map("published_at") @db.Timestamptz(6)
+  createdById   String       @map("created_by_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  clause    ClauseLibrary            @relation(fields: [clauseId], references: [id], onDelete: Cascade)
+  instances ContractClauseInstance[]
+
+  @@unique([clauseId, versionNumber])
+  @@map("clause_versions")
+}
+
+model ContractClauseInstance {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  contractId      String   @map("contract_id") @db.Uuid
+  clauseId        String   @map("clause_id") @db.Uuid
+  clauseVersionId String   @map("clause_version_id") @db.Uuid
+  titleSnapshot   String   @map("title_snapshot") @db.VarChar(200)
+  renderedContent String   @map("rendered_content") @db.Text
+  contentJson     Json?    @map("content_json")
+  displayOrder    Int      @default(0) @map("display_order")
+  insertedById    String   @map("inserted_by_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  contract      Contract      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  clause        ClauseLibrary @relation(fields: [clauseId], references: [id], onDelete: Restrict)
+  clauseVersion ClauseVersion @relation(fields: [clauseVersionId], references: [id], onDelete: Restrict)
+
+  @@index([contractId, displayOrder])
+  @@map("contract_clause_instances")
+}
+
+// ============================================================================
+// MODULE F & G: CONTRACT DRAFTING WORKSPACE & VERSIONING
+// ============================================================================
+
+model ContractDraft {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  contractId       String   @map("contract_id") @db.Uuid
+  title            String   @db.VarChar(250)
+  currentVersionId String?  @map("current_version_id") @db.Uuid
+  createdById      String   @map("created_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contract       Contract                @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  versions       ContractDraftVersion[]
+  generationJobs DocumentGenerationJob[]
+
+  @@unique([contractId])
+  @@index([organizationId, contractId])
+  @@map("contract_drafts")
+}
+
+model ContractDraftVersion {
+  id                String   @id @default(uuid()) @db.Uuid
+  draftId           String   @map("draft_id") @db.Uuid
+  versionNumber     Int      @map("version_number")
+  templateVersionId String?  @map("template_version_id") @db.Uuid
+  contentJson       Json     @map("content_json")
+  plainText         String   @default("") @map("plain_text") @db.Text
+  variableValues    Json     @default("{}") @map("variable_values")
+  clauseSnapshots   Json     @default("[]") @map("clause_snapshots")
+  headerText        String?  @map("header_text") @db.VarChar(300)
+  footerText        String?  @map("footer_text") @db.VarChar(300)
+  changeSummary     String?  @map("change_summary") @db.VarChar(500)
+  authorId          String   @map("author_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  draft           ContractDraft            @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  templateVersion DocumentTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: SetNull)
+  author          User                     @relation("DraftVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([draftId, versionNumber])
+  @@index([draftId, createdAt])
+  @@map("contract_draft_versions")
+}
+
+model DocumentGenerationJob {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  draftId        String               @map("draft_id") @db.Uuid
+  draftVersionId String               @map("draft_version_id") @db.Uuid
+  format         DocumentOutputFormat
+  status         GenerationJobStatus  @default(PENDING)
+  errorMessage   String?              @map("error_message") @db.Text
+  requestedById  String               @map("requested_by_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt    DateTime?            @map("completed_at") @db.Timestamptz(6)
+
+  draft   ContractDraft              @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  records DocumentGenerationRecord[]
+
+  @@index([organizationId, draftId])
+  @@map("document_generation_jobs")
+}
+
+model DocumentGenerationRecord {
+  id                String               @id @default(uuid()) @db.Uuid
+  organizationId    String               @map("organization_id") @db.Uuid
+  jobId             String               @map("job_id") @db.Uuid
+  contractVersionId String?              @unique @map("contract_version_id") @db.Uuid
+  format            DocumentOutputFormat
+  fileName          String               @map("file_name") @db.VarChar(300)
+  mimeType          String               @map("mime_type") @db.VarChar(150)
+  fileSize          Int                  @map("file_size")
+  storageProvider   String               @map("storage_provider") @db.VarChar(30)
+  storageKey        String               @map("storage_key") @db.VarChar(500)
+  checksumSha256    String               @map("checksum_sha256") @db.VarChar(64)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  job             DocumentGenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  contractVersion ContractVersion?      @relation(fields: [contractVersionId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@map("document_generation_records")
+}
+
+// ============================================================================
+// MODULE H, I & J: VISUAL WORKFLOW BUILDER, EXECUTION ENGINE & TASKS
+// ============================================================================
+
+model WorkflowDefinition {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  name             String   @db.VarChar(200)
+  code             String   @db.VarChar(80)
+  description      String?  @db.Text
+  currentVersionId String?  @map("current_version_id") @db.Uuid
+  isActive         Boolean  @default(true) @map("is_active")
+  createdById      String   @map("created_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions        WorkflowVersion[]
+  defaultForTypes ContractType[]    @relation("ContractTypeDefaultWorkflow")
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("workflow_definitions")
+}
+
+model WorkflowVersion {
+  id            String                @id @default(uuid()) @db.Uuid
+  workflowId    String                @map("workflow_id") @db.Uuid
+  versionNumber Int                   @map("version_number")
+  status        WorkflowVersionStatus @default(DRAFT)
+  viewport      Json                  @default("{}")
+  publishedAt   DateTime?             @map("published_at") @db.Timestamptz(6)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workflow    WorkflowDefinition   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  steps       WorkflowStep[]
+  transitions WorkflowTransition[]
+  instances   WorkflowInstance[]
+
+  @@unique([workflowId, versionNumber])
+  @@map("workflow_versions")
+}
+
+model WorkflowStep {
+  id                String                 @id @default(uuid()) @db.Uuid
+  workflowVersionId String                 @map("workflow_version_id") @db.Uuid
+  stepKey           String                 @map("step_key") @db.VarChar(80)
+  name              String                 @db.VarChar(150)
+  stepType          WorkflowStepType       @map("step_type")
+  instructions      String?                @db.Text
+  assignmentType    WorkflowAssignmentType @default(CONTRACT_OWNER) @map("assignment_type")
+  assignmentConfig  Json                   @default("{}") @map("assignment_config")
+  dueDays           Int?                   @map("due_days")
+  config            Json                   @default("{}")
+  positionX         Float                  @default(0) @map("position_x")
+  positionY         Float                  @default(0) @map("position_y")
+  displayOrder      Int                    @default(0) @map("display_order")
+
+  workflowVersion     WorkflowVersion        @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+  outgoingTransitions WorkflowTransition[]   @relation("TransitionSource")
+  incomingTransitions WorkflowTransition[]   @relation("TransitionTarget")
+  stepInstances       WorkflowStepInstance[]
+
+  @@unique([workflowVersionId, stepKey])
+  @@map("workflow_steps")
+}
+
+model WorkflowTransition {
+  id                String  @id @default(uuid()) @db.Uuid
+  workflowVersionId String  @map("workflow_version_id") @db.Uuid
+  sourceStepId      String  @map("source_step_id") @db.Uuid
+  targetStepId      String  @map("target_step_id") @db.Uuid
+  label             String? @db.VarChar(120)
+  priority          Int     @default(0)
+
+  workflowVersion WorkflowVersion     @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+  sourceStep      WorkflowStep        @relation("TransitionSource", fields: [sourceStepId], references: [id], onDelete: Cascade)
+  targetStep      WorkflowStep        @relation("TransitionTarget", fields: [targetStepId], references: [id], onDelete: Cascade)
+  conditions      WorkflowCondition[]
+
+  @@index([workflowVersionId])
+  @@map("workflow_transitions")
+}
+
+model WorkflowCondition {
+  id           String @id @default(uuid()) @db.Uuid
+  transitionId String @map("transition_id") @db.Uuid
+  ruleJson     Json   @map("rule_json")
+
+  transition WorkflowTransition @relation(fields: [transitionId], references: [id], onDelete: Cascade)
+
+  @@map("workflow_conditions")
+}
+
+model WorkflowInstance {
+  id                String                 @id @default(uuid()) @db.Uuid
+  organizationId    String                 @map("organization_id") @db.Uuid
+  workflowVersionId String                 @map("workflow_version_id") @db.Uuid
+  contractId        String?                @map("contract_id") @db.Uuid
+  requestId         String?                @map("request_id") @db.Uuid
+  currentStepId     String?                @map("current_step_id") @db.Uuid
+  status            WorkflowInstanceStatus @default(RUNNING)
+  contextData       Json                   @default("{}") @map("context_data")
+  failureReason     String?                @map("failure_reason") @db.Text
+  startedById       String                 @map("started_by_id") @db.Uuid
+  startedAt         DateTime               @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime?              @map("completed_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflowVersion WorkflowVersion        @relation(fields: [workflowVersionId], references: [id], onDelete: Restrict)
+  contract        Contract?              @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  request         ContractRequest?       @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  stepInstances   WorkflowStepInstance[]
+  events          WorkflowEvent[]
+  assignments     WorkflowAssignment[]
+
+  @@index([organizationId, status])
+  @@index([contractId])
+  @@index([requestId])
+  @@map("workflow_instances")
+}
+
+model WorkflowStepInstance {
+  id                 String    @id @default(uuid()) @db.Uuid
+  workflowInstanceId String    @map("workflow_instance_id") @db.Uuid
+  stepId             String    @map("step_id") @db.Uuid
+  status             String    @default("ACTIVE") @db.VarChar(40)
+  outputData         Json      @default("{}") @map("output_data")
+  errorMessage       String?   @map("error_message") @db.Text
+  enteredAt          DateTime  @default(now()) @map("entered_at") @db.Timestamptz(6)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  workflowInstance WorkflowInstance @relation(fields: [workflowInstanceId], references: [id], onDelete: Cascade)
+  step             WorkflowStep     @relation(fields: [stepId], references: [id], onDelete: Restrict)
+  tasks            Task[]
+
+  @@index([workflowInstanceId])
+  @@map("workflow_step_instances")
+}
+
+model WorkflowEvent {
+  id                 String   @id @default(uuid()) @db.Uuid
+  workflowInstanceId String   @map("workflow_instance_id") @db.Uuid
+  eventType          String   @map("event_type") @db.VarChar(80)
+  idempotencyKey     String   @unique @map("idempotency_key") @db.VarChar(180)
+  payload            Json     @default("{}")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workflowInstance WorkflowInstance @relation(fields: [workflowInstanceId], references: [id], onDelete: Cascade)
+
+  @@index([workflowInstanceId, createdAt])
+  @@map("workflow_events")
+}
+
+model WorkflowAssignment {
+  id                 String   @id @default(uuid()) @db.Uuid
+  workflowInstanceId String   @map("workflow_instance_id") @db.Uuid
+  stepKey            String   @map("step_key") @db.VarChar(80)
+  assignedUserId     String?  @map("assigned_user_id") @db.Uuid
+  assignedRoleId     String?  @map("assigned_role_id") @db.Uuid
+  assignedDeptId     String?  @map("assigned_dept_id") @db.Uuid
+  resolvedAt         DateTime @default(now()) @map("resolved_at") @db.Timestamptz(6)
+
+  workflowInstance WorkflowInstance @relation(fields: [workflowInstanceId], references: [id], onDelete: Cascade)
+
+  @@map("workflow_assignments")
+}
+
+model Task {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organizationId     String           @map("organization_id") @db.Uuid
+  title              String           @db.VarChar(250)
+  description        String?          @db.Text
+  contractId         String?          @map("contract_id") @db.Uuid
+  requestId          String?          @map("request_id") @db.Uuid
+  stepInstanceId     String?          @map("step_instance_id") @db.Uuid
+  assignedUserId     String?          @map("assigned_user_id") @db.Uuid
+  assignedRoleId     String?          @map("assigned_role_id") @db.Uuid
+  createdById        String           @map("created_by_id") @db.Uuid
+  priority           ContractPriority @default(MEDIUM)
+  status             TaskStatus       @default(PENDING)
+  dueDate            DateTime?        @map("due_date") @db.Timestamptz(6)
+  startedAt          DateTime?        @map("started_at") @db.Timestamptz(6)
+  completedAt        DateTime?        @map("completed_at") @db.Timestamptz(6)
+  completionNote     String?          @map("completion_note") @db.Text
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contract     Contract?             @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  stepInstance WorkflowStepInstance? @relation(fields: [stepInstanceId], references: [id], onDelete: SetNull)
+  assignedUser User?                 @relation("TaskAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdBy    User                  @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  history      TaskHistory[]
+
+  @@index([organizationId, assignedUserId, status])
+  @@index([organizationId, status, dueDate])
+  @@map("tasks")
+}
+
+model TaskHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String   @db.VarChar(80)
+  details   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("task_history")
 }

@@ -19,6 +19,12 @@ import {
   Menu,
   CheckCheck,
   Building,
+  CheckSquare,
+  FileCode2,
+  BookOpen,
+  ClipboardList,
+  GitBranch,
+  Settings2,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { clearAuth } from '../../store/slices/authSlice';
@@ -56,9 +62,16 @@ export function AppShell() {
 
   const navItems: NavItem[] = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard:read' },
+    { to: '/requests', label: 'Contract Requests', icon: FilePlus2, permission: 'requests:read' },
+    { to: '/my-requests', label: 'My Requests', icon: FilePlus2, permission: 'requests:read' },
+    { to: '/tasks', label: 'My Tasks', icon: CheckSquare, permission: 'tasks:read' },
     { to: '/contracts', label: 'Contracts', icon: FileText, permission: 'contracts:read' },
-    { to: '/requests', label: 'Contract Requests', icon: FilePlus2, badge: 'Phase 2' },
     { to: '/repository', label: 'Repository', icon: FolderArchive, permission: 'contracts:read' },
+    { to: '/templates', label: 'Document Templates', icon: FileCode2, permission: 'templates:read' },
+    { to: '/clauses', label: 'Clause Library', icon: BookOpen, permission: 'clauses:read' },
+    { to: '/forms', label: 'Dynamic Forms', icon: ClipboardList, permission: 'forms:read' },
+    { to: '/workflows', label: 'Workflows', icon: GitBranch, permission: 'workflows:read' },
+    { to: '/contract-types', label: 'Contract Types', icon: Settings2, permission: 'contracts:configure' },
     { to: '/counterparties', label: 'Counterparties', icon: Building2, permission: 'counterparties:read' },
     { to: '/departments', label: 'Departments', icon: Network, permission: 'departments:read' },
     { to: '/users', label: 'Users & Roles', icon: Users, permission: 'users:read' },
@@ -180,8 +193,8 @@ export function AppShell() {
         {!sidebarCollapsed && (
           <div className="border-t border-slate-200 p-3">
             <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
-              <div className="font-semibold text-slate-700">Phase 1 Foundation</div>
-              <div className="mt-0.5">Multi-tenant ISO/S3 Ready</div>
+              <div className="font-semibold text-slate-700">Phase 2 Active</div>
+              <div className="mt-0.5">Creation, Templates & Workflows</div>
             </div>
           </div>
         )}
