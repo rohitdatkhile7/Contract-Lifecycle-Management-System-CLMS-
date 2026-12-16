@@ -28,11 +28,14 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   Modal,
   PageHeader,
   PaginationBar,
 } from '../../components/ui/UiPrimitives';
+import { TableSkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { AnimatedTabs, FadeIn } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 export function UsersAndRolesPage() {
@@ -45,7 +48,7 @@ export function UsersAndRolesPage() {
 
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>();
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, runLoad } = usePageLoading(true);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
 
@@ -77,8 +80,7 @@ export function UsersAndRolesPage() {
   });
 
   const loadUsers = useCallback(async () => {
-    setLoading(true);
-    try {
+    await runLoad(async () => {
       const res = await usersApi.list({
         page,
         limit: 15,
@@ -86,10 +88,8 @@ export function UsersAndRolesPage() {
       });
       setUsers(res.data);
       setMeta(res.meta);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, q]);
+    });
+  }, [page, q, runLoad]);
 
   const loadMeta = useCallback(async () => {
     const [depts, rolesRes, permsRes] = await Promise.all([
@@ -252,30 +252,17 @@ export function UsersAndRolesPage() {
         }
       />
 
-      <div className="border-b border-subtle flex gap-6 text-xs sm:text-sm font-medium">
-        <button
-          onClick={() => setTab('users')}
-          className={`pb-2.5 border-b-2 inline-flex items-center gap-2 transition-colors cursor-pointer ${
-            tab === 'users'
-              ? 'border-accent text-primary'
-              : 'border-transparent text-secondary hover:text-primary'
-          }`}
-        >
-          <Users className="h-4 w-4" /> Users Directory
-        </button>
-        {canViewRoles && (
-          <button
-            onClick={() => setTab('roles')}
-            className={`pb-2.5 border-b-2 inline-flex items-center gap-2 transition-colors cursor-pointer ${
-              tab === 'roles'
-                ? 'border-accent text-primary'
-                : 'border-transparent text-secondary hover:text-primary'
-            }`}
-          >
-            <Shield className="h-4 w-4" /> Roles & Permissions Matrix
-          </button>
-        )}
-      </div>
+      <AnimatedTabs
+        activeTab={tab}
+        onChange={setTab}
+        layoutId="users-roles-tabs"
+        tabs={[
+          { key: 'users', label: 'Users Directory', count: meta?.total },
+          ...(canViewRoles
+            ? [{ key: 'roles' as const, label: 'Roles & Permissions Matrix', count: roles.length }]
+            : []),
+        ]}
+      />
 
       {tab === 'users' && (
         <>
@@ -294,9 +281,10 @@ export function UsersAndRolesPage() {
             </div>
           </Card>
 
-          {loading ? (
-            <LoadingSkeleton rows={5} />
+          {initialLoading ? (
+            <TableSkeleton rows={6} columns={5} showAvatar showActions />
           ) : (
+            <LoadingOverlay loading={isRefreshing}>
             <Card className="overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
@@ -386,6 +374,7 @@ export function UsersAndRolesPage() {
               </div>
               <PaginationBar meta={meta} onPageChange={setPage} />
             </Card>
+            </LoadingOverlay>
           )}
         </>
       )}
@@ -417,6 +406,7 @@ export function UsersAndRolesPage() {
 
           <Card className="lg:col-span-2 p-5 sm:p-6">
             {selectedRole ? (
+              <FadeIn key={selectedRole.id}>
               <div className="space-y-5">
                 <div className="flex items-start justify-between border-b border-subtle pb-4">
                   <div>
@@ -472,6 +462,7 @@ export function UsersAndRolesPage() {
                   ))}
                 </div>
               </div>
+              </FadeIn>
             ) : (
               <p className="text-xs text-secondary">Select a role to view permissions.</p>
             )}

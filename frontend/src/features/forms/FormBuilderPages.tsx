@@ -21,10 +21,11 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { FormSkeleton, TemplateLibrarySkeleton } from '../../components/skeletons';
+import { FadeIn } from '../../components/motion';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
 
@@ -95,7 +96,7 @@ export function FormsListPage() {
     }
   };
 
-  if (loading) return <LoadingSkeleton rows={5} />;
+  if (loading) return <TemplateLibrarySkeleton cards={6} />;
 
   return (
     <div className="space-y-5">
@@ -319,7 +320,7 @@ export function FormBuilderPage() {
     await loadForm(draft.id);
   };
 
-  if (!form) return <LoadingSkeleton rows={6} />;
+  if (!form) return <FormSkeleton fields={6} />;
   const selectedField = selectedIdx !== null ? fields[selectedIdx] : null;
 
   return (
@@ -472,6 +473,7 @@ export function FormBuilderPage() {
           {!selectedField ? (
             <p className="text-xs text-secondary">Select a field on the canvas to configure it.</p>
           ) : (
+            <FadeIn key={selectedField.fieldKey}>
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-medium text-secondary mb-1">Label</label>
@@ -634,6 +636,7 @@ export function FormBuilderPage() {
                 </div>
               </div>
             </div>
+            </FadeIn>
           )}
         </Card>
       </div>

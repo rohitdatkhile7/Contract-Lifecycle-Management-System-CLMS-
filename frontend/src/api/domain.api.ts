@@ -77,16 +77,31 @@ export const contractsApi = {
 export const documentsApi = {
   upload: async (
     contractId: string,
-    formData: FormData
+    formData: FormData,
+    onUploadProgress?: (pct: number) => void
   ): Promise<ContractDocument> => {
     const res = await axiosClient.post(`/contracts/${contractId}/documents`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (evt) => {
+        if (onUploadProgress && evt.total) {
+          onUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+        }
+      },
     });
     return res.data.data;
   },
-  replace: async (documentId: string, formData: FormData): Promise<ContractDocument> => {
+  replace: async (
+    documentId: string,
+    formData: FormData,
+    onUploadProgress?: (pct: number) => void
+  ): Promise<ContractDocument> => {
     const res = await axiosClient.post(`/documents/${documentId}/replace`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (evt) => {
+        if (onUploadProgress && evt.total) {
+          onUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+        }
+      },
     });
     return res.data.data;
   },

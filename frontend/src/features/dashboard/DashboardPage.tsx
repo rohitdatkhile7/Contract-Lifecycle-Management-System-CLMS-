@@ -41,10 +41,14 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   MetricCard,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { DashboardSkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { AnimatedNumber } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
+import { getApiErrorMessage } from '../../api/axiosClient';
 
 const CHART_PALETTE = ['#9a5cf0', '#6366f1', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899'];
 
@@ -61,15 +65,12 @@ export function DashboardPage() {
   const [data, setData] = useState<DashboardOverview | null>(null);
   const [myTasks, setMyTasks] = useState<TaskItem[]>([]);
   const [workflowInstances, setWorkflowInstances] = useState<WorkflowInstance[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { initialLoading, isRefreshing, error, runLoad } = usePageLoading(true);
   const [horizonDays, setHorizonDays] = useState<30 | 60 | 90>(90);
 
-  const loadDashboard = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-      try {
+  const loadDashboard = useCallback(async () => {
+    await runLoad(
+      async () => {
         const [overview, tasks, instances] = await Promise.all([
           dashboardApi.getOverview(),
           hasPermission(permissions, 'tasks:read')
@@ -82,31 +83,31 @@ export function DashboardPage() {
         setData(overview);
         setMyTasks(tasks);
         setWorkflowInstances(instances);
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [permissions]
-  );
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load dashboard metrics')
+    );
+  }, [permissions, runLoad]);
 
   useEffect(() => {
-    loadDashboard(false);
+    loadDashboard();
   }, [loadDashboard]);
 
-  if (loading || !data) {
+  if (initialLoading) {
+    return <DashboardSkeleton />;
+  }
+
+  if (error && !data) {
     return (
-      <div className="space-y-6">
-        <div className="h-8 w-56 rounded-lg skeleton-shimmer" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-28 rounded-xl border border-subtle bg-surface skeleton-shimmer" />
-          ))}
-        </div>
-        <LoadingSkeleton rows={6} />
-      </div>
+      <Card className="p-8 text-center">
+        <div className="text-sm font-medium text-primary">{error}</div>
+        <Button variant="outline" size="sm" className="mt-3" onClick={loadDashboard}>
+          Retry
+        </Button>
+      </Card>
     );
   }
+
+  if (!data) return null;
 
   const { kpis } = data;
   const openTasks = myTasks.filter((t) =>
@@ -164,92 +165,102 @@ export function DashboardPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Overview"
-        subtitle="Monitor your contracts, workflows and business commitments."
-        actions={
-          <>
-            <select
-              value={horizonDays}
-              onChange={(e) => setHorizonDays(Number(e.target.value) as 30 | 60 | 90)}
-              aria-label="Expiration horizon window"
-              className="h-8.5 rounded-lg border px-2.5 text-xs font-medium"
-            >
-              <option value={30}>Next 30 days</option>
-              <option value={60}>Next 60 days</option>
-              <option value={90}>Next 90 days</option>
-            </select>
-            <Button
-              variant="outline"
-              onClick={() => loadDashboard(true)}
-              loading={refreshing}
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh
-            </Button>
-            {hasPermission(permissions, 'requests:create') && (
-              <Link
-                to="/requests?new=1"
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-strong bg-surface px-3 text-xs sm:text-sm font-medium text-primary hover:bg-hover transition-colors"
+    <LoadingOverlay loading={isRefreshing}>
+      <div className="space-y-6">
+        <PageHeader
+          title="Overview"
+          subtitle="Monitor your contracts, workflows and business commitments."
+          actions={
+            <>
+              <select
+                value={horizonDays}
+                onChange={(e) => setHorizonDays(Number(e.target.value) as 30 | 60 | 90)}
+                aria-label="Expiration horizon window"
+                className="h-8.5 rounded-lg border px-2.5 text-xs font-medium"
               >
-                <Plus className="h-3.5 w-3.5" /> New Request
+                <option value={30}>Next 30 days</option>
+                <option value={60}>Next 60 days</option>
+                <option value={90}>Next 90 days</option>
+              </select>
+              <Button
+                variant="outline"
+                onClick={loadDashboard}
+                loading={isRefreshing}
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Refresh
+              </Button>
+              {hasPermission(permissions, 'requests:create') && (
+                <Link
+                  to="/requests?new=1"
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-strong bg-surface px-3 text-xs sm:text-sm font-medium text-primary hover:bg-hover transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" /> New Request
+                </Link>
+              )}
+              <Link
+                to="/contracts"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs sm:text-sm font-medium text-white hover:bg-accent-hover transition-colors"
+              >
+                Repository <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
-            )}
-            <Link
-              to="/contracts"
-              className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs sm:text-sm font-medium text-white hover:bg-accent-hover transition-colors"
-            >
-              Repository <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </>
-        }
-      />
+            </>
+          }
+        />
 
-      {/* 6 Database-Driven KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <MetricCard
-          label="Total Contracts"
-          value={kpis.totalContracts}
-          sub={`${kpis.archivedContracts} archived · ${kpis.expiredContracts} expired`}
-          icon={<FileText className="h-4.5 w-4.5" />}
-          tone="accent"
-        />
-        <MetricCard
-          label="Active Contracts"
-          value={kpis.activeContracts}
-          sub={`${kpis.approvedContracts} approved pending activation`}
-          icon={<CheckCircle2 className="h-4.5 w-4.5" />}
-          tone="success"
-        />
-        <MetricCard
-          label="Pending Drafts"
-          value={kpis.draftContracts + kpis.underReviewContracts}
-          sub={`${kpis.draftContracts} drafts · ${kpis.underReviewContracts} in review`}
-          icon={<FileEdit className="h-4.5 w-4.5" />}
-          tone="info"
-        />
-        <MetricCard
-          label="Pending Tasks"
-          value={openTasks.length}
-          sub={`${overdueTasks.length} overdue assigned to you`}
-          icon={<CheckSquare className="h-4.5 w-4.5" />}
-          tone={overdueTasks.length > 0 ? 'danger' : 'neutral'}
-        />
-        <MetricCard
-          label={`Expiring (${horizonDays}d)`}
-          value={horizonDays === 30 ? kpis.upcomingExpirations30 : filteredExpirations.length}
-          sub={`${kpis.upcomingExpirations90} within 90d window`}
-          icon={<CalendarClock className="h-4.5 w-4.5" />}
-          tone="warning"
-        />
-        <MetricCard
-          label="Total Contract Value"
-          value={formatCurrency(kpis.totalContractValue, data.currency)}
-          sub={`Active portfolio: ${formatCurrency(kpis.activeContractValue, data.currency)}`}
-          icon={<DollarSign className="h-4.5 w-4.5" />}
-          tone="accent"
-        />
-      </div>
+        {/* 6 Database-Driven KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <MetricCard
+            label="Total Contracts"
+            value={<AnimatedNumber value={kpis.totalContracts} />}
+            sub={`${kpis.archivedContracts} archived · ${kpis.expiredContracts} expired`}
+            icon={<FileText className="h-4.5 w-4.5" />}
+            tone="accent"
+          />
+          <MetricCard
+            label="Active Contracts"
+            value={<AnimatedNumber value={kpis.activeContracts} />}
+            sub={`${kpis.approvedContracts} approved pending activation`}
+            icon={<CheckCircle2 className="h-4.5 w-4.5" />}
+            tone="success"
+          />
+          <MetricCard
+            label="Pending Drafts"
+            value={<AnimatedNumber value={kpis.draftContracts + kpis.underReviewContracts} />}
+            sub={`${kpis.draftContracts} drafts · ${kpis.underReviewContracts} in review`}
+            icon={<FileEdit className="h-4.5 w-4.5" />}
+            tone="info"
+          />
+          <MetricCard
+            label="Pending Tasks"
+            value={<AnimatedNumber value={openTasks.length} />}
+            sub={`${overdueTasks.length} overdue assigned to you`}
+            icon={<CheckSquare className="h-4.5 w-4.5" />}
+            tone={overdueTasks.length > 0 ? 'danger' : 'neutral'}
+          />
+          <MetricCard
+            label={`Expiring (${horizonDays}d)`}
+            value={
+              <AnimatedNumber
+                value={horizonDays === 30 ? kpis.upcomingExpirations30 : filteredExpirations.length}
+              />
+            }
+            sub={`${kpis.upcomingExpirations90} within 90d window`}
+            icon={<CalendarClock className="h-4.5 w-4.5" />}
+            tone="warning"
+          />
+          <MetricCard
+            label="Total Contract Value"
+            value={
+              <AnimatedNumber
+                value={Number(kpis.totalContractValue || 0)}
+                format={(v) => formatCurrency(v, data.currency)}
+              />
+            }
+            sub={`Active portfolio: ${formatCurrency(kpis.activeContractValue, data.currency)}`}
+            icon={<DollarSign className="h-4.5 w-4.5" />}
+            tone="accent"
+          />
+        </div>
 
       {/* Data Visualizations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -636,5 +647,6 @@ export function DashboardPage() {
         </Card>
       </div>
     </div>
+    </LoadingOverlay>
   );
 }

@@ -20,10 +20,13 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { ClauseLibrarySkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { FadeIn } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 const RISK_STYLE: Record<ClauseRiskLevel, string> = {
@@ -37,7 +40,7 @@ export function ClauseLibraryPage() {
   const dispatch = useAppDispatch();
   const [categories, setCategories] = useState<ClauseCategory[]>([]);
   const [clauses, setClauses] = useState<ClauseItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, runLoad } = usePageLoading(true);
 
   const [selectedCat, setSelectedCat] = useState('');
   const [q, setQ] = useState('');
@@ -67,8 +70,7 @@ export function ClauseLibraryPage() {
   };
 
   const loadClauses = useCallback(async () => {
-    setLoading(true);
-    try {
+    await runLoad(async () => {
       const data = await clausesApi.list({
         ...(selectedCat ? { categoryId: selectedCat } : {}),
         ...(q.trim() ? { q: q.trim() } : {}),
@@ -79,10 +81,8 @@ export function ClauseLibraryPage() {
         if (!prev) return data[0] || null;
         return data.find((c) => c.id === prev.id) || data[0] || null;
       });
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCat, q, statusFilter]);
+    });
+  }, [selectedCat, q, statusFilter, runLoad]);
 
   useEffect(() => {
     loadCategories();
@@ -209,6 +209,9 @@ export function ClauseLibraryPage() {
         }
       />
 
+      {initialLoading ? (
+        <ClauseLibrarySkeleton />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Category Navigation */}
         <Card className="lg:col-span-3 p-3 h-fit space-y-1">
@@ -265,15 +268,14 @@ export function ClauseLibraryPage() {
             </select>
           </Card>
 
-          {loading ? (
-            <LoadingSkeleton rows={5} />
-          ) : clauses.length === 0 ? (
+          {clauses.length === 0 ? (
             <Card className="p-10 text-center text-xs sm:text-sm text-secondary">
               <BookOpen className="h-7 w-7 mx-auto text-muted mb-2" />
               No clauses found for this filter.
             </Card>
           ) : (
-            <div className="space-y-2.5">
+            <LoadingOverlay loading={isRefreshing}>
+              <div className="space-y-2.5">
               {clauses.map((cl) => {
                 const latest = cl.versions[0];
                 const isSelected = selectedClause?.id === cl.id;
@@ -320,7 +322,8 @@ export function ClauseLibraryPage() {
                   </button>
                 );
               })}
-            </div>
+              </div>
+            </LoadingOverlay>
           )}
         </div>
 
@@ -332,6 +335,7 @@ export function ClauseLibraryPage() {
               Select a clause from the list to inspect content, variants, and version history.
             </Card>
           ) : (
+            <FadeIn key={selectedClause.id}>
             <Card className="p-5 space-y-4 sticky top-20">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -450,9 +454,11 @@ export function ClauseLibraryPage() {
                 </div>
               </div>
             </Card>
+            </FadeIn>
           )}
         </div>
       </div>
+      )}
 
       {/* Create/Edit Clause Modal */}
       <Modal

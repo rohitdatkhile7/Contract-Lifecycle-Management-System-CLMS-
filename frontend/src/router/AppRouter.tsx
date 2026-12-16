@@ -2,7 +2,19 @@ import React, { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
-import { LoadingSkeleton } from '../components/ui/UiPrimitives';
+import {
+  ClauseLibrarySkeleton,
+  ContractDetailSkeleton,
+  DashboardSkeleton,
+  DraftingSkeleton,
+  FormSkeleton,
+  ListSkeleton,
+  NotificationsSkeleton,
+  TableSkeleton,
+  TemplateLibrarySkeleton,
+  WorkflowSkeleton,
+} from '../components/skeletons';
+import { PageLoader } from '../components/loaders';
 
 const LoginPage = lazy(() =>
   import('../features/auth/AuthPages').then((m) => ({ default: m.LoginPage }))
@@ -109,26 +121,18 @@ const WorkflowBuilderPage = lazy(() =>
   }))
 );
 
-function RouteFallback() {
-  return (
-    <div className="p-2">
-      <LoadingSkeleton rows={6} />
-    </div>
-  );
-}
-
-function wrapLazy(node: React.ReactNode) {
-  return <Suspense fallback={<RouteFallback />}>{node}</Suspense>;
+function wrapLazy(node: React.ReactNode, fallback?: React.ReactNode) {
+  return <Suspense fallback={fallback || <TableSkeleton rows={6} columns={5} />}>{node}</Suspense>;
 }
 
 export function AppRouter() {
   return (
     <Routes>
       {/* Public Auth Routes */}
-      <Route path="/login" element={wrapLazy(<LoginPage />)} />
-      <Route path="/register" element={wrapLazy(<RegisterOrganizationPage />)} />
-      <Route path="/forgot-password" element={wrapLazy(<ForgotPasswordPage />)} />
-      <Route path="/reset-password" element={wrapLazy(<ResetPasswordPage />)} />
+      <Route path="/login" element={wrapLazy(<LoginPage />, <PageLoader message="Loading authentication..." />)} />
+      <Route path="/register" element={wrapLazy(<RegisterOrganizationPage />, <PageLoader message="Loading workspace setup..." />)} />
+      <Route path="/forgot-password" element={wrapLazy(<ForgotPasswordPage />, <PageLoader />)} />
+      <Route path="/reset-password" element={wrapLazy(<ResetPasswordPage />, <PageLoader />)} />
 
       {/* Protected Enterprise Workspace */}
       <Route
@@ -144,7 +148,7 @@ export function AppRouter() {
           path="dashboard"
           element={
             <ProtectedRoute permission="dashboard:read">
-              {wrapLazy(<DashboardPage />)}
+              {wrapLazy(<DashboardPage />, <DashboardSkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -152,7 +156,7 @@ export function AppRouter() {
           path="contracts"
           element={
             <ProtectedRoute permission="contracts:read">
-              {wrapLazy(<ContractsListPage title="All Contracts" />)}
+              {wrapLazy(<ContractsListPage title="All Contracts" />, <TableSkeleton rows={8} columns={6} />)}
             </ProtectedRoute>
           }
         />
@@ -160,7 +164,7 @@ export function AppRouter() {
           path="repository"
           element={
             <ProtectedRoute permission="contracts:read">
-              {wrapLazy(<ContractsListPage title="Contract Repository" />)}
+              {wrapLazy(<ContractsListPage title="Contract Repository" />, <TableSkeleton rows={8} columns={6} />)}
             </ProtectedRoute>
           }
         />
@@ -168,7 +172,7 @@ export function AppRouter() {
           path="contracts/:id"
           element={
             <ProtectedRoute permission="contracts:read">
-              {wrapLazy(<ContractDetailPage />)}
+              {wrapLazy(<ContractDetailPage />, <ContractDetailSkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -176,7 +180,7 @@ export function AppRouter() {
           path="counterparties"
           element={
             <ProtectedRoute permission="counterparties:read">
-              {wrapLazy(<CounterpartiesListPage />)}
+              {wrapLazy(<CounterpartiesListPage />, <TableSkeleton rows={6} columns={5} showActions />)}
             </ProtectedRoute>
           }
         />
@@ -184,7 +188,7 @@ export function AppRouter() {
           path="counterparties/:id"
           element={
             <ProtectedRoute permission="counterparties:read">
-              {wrapLazy(<CounterpartyDetailPage />)}
+              {wrapLazy(<CounterpartyDetailPage />, <ContractDetailSkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -192,7 +196,7 @@ export function AppRouter() {
           path="departments"
           element={
             <ProtectedRoute permission="departments:read">
-              {wrapLazy(<DepartmentsPage />)}
+              {wrapLazy(<DepartmentsPage />, <TemplateLibrarySkeleton cards={6} />)}
             </ProtectedRoute>
           }
         />
@@ -200,16 +204,16 @@ export function AppRouter() {
           path="users"
           element={
             <ProtectedRoute permission="users:read">
-              {wrapLazy(<UsersAndRolesPage />)}
+              {wrapLazy(<UsersAndRolesPage />, <TableSkeleton rows={6} columns={5} showAvatar showActions />)}
             </ProtectedRoute>
           }
         />
-        <Route path="notifications" element={wrapLazy(<NotificationsPage />)} />
+        <Route path="notifications" element={wrapLazy(<NotificationsPage />, <NotificationsSkeleton />)} />
         <Route
           path="audit-logs"
           element={
             <ProtectedRoute permission="audit:read">
-              {wrapLazy(<AuditLogsPage />)}
+              {wrapLazy(<AuditLogsPage />, <TableSkeleton rows={8} columns={5} />)}
             </ProtectedRoute>
           }
         />
@@ -217,18 +221,18 @@ export function AppRouter() {
           path="settings"
           element={
             <ProtectedRoute permission="organizations:read">
-              {wrapLazy(<OrganizationSettingsPage />)}
+              {wrapLazy(<OrganizationSettingsPage />, <FormSkeleton fields={6} />)}
             </ProtectedRoute>
           }
         />
-        <Route path="profile" element={wrapLazy(<UserProfilePage />)} />
+        <Route path="profile" element={wrapLazy(<UserProfilePage />, <FormSkeleton fields={5} />)} />
 
         {/* Phase 2 Modules */}
         <Route
           path="requests"
           element={
             <ProtectedRoute permission="requests:read">
-              {wrapLazy(<RequestsListPage />)}
+              {wrapLazy(<RequestsListPage />, <TableSkeleton rows={6} columns={6} />)}
             </ProtectedRoute>
           }
         />
@@ -236,7 +240,7 @@ export function AppRouter() {
           path="my-requests"
           element={
             <ProtectedRoute permission="requests:read">
-              {wrapLazy(<RequestsListPage mineOnly />)}
+              {wrapLazy(<RequestsListPage mineOnly />, <TableSkeleton rows={6} columns={6} />)}
             </ProtectedRoute>
           }
         />
@@ -244,7 +248,7 @@ export function AppRouter() {
           path="requests/:id"
           element={
             <ProtectedRoute permission="requests:read">
-              {wrapLazy(<RequestDetailPage />)}
+              {wrapLazy(<RequestDetailPage />, <ContractDetailSkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -252,7 +256,7 @@ export function AppRouter() {
           path="tasks"
           element={
             <ProtectedRoute permission="tasks:read">
-              {wrapLazy(<TasksPage />)}
+              {wrapLazy(<TasksPage />, <ListSkeleton rows={5} />)}
             </ProtectedRoute>
           }
         />
@@ -260,7 +264,7 @@ export function AppRouter() {
           path="contract-types"
           element={
             <ProtectedRoute permission="contracts:read">
-              {wrapLazy(<ContractTypesConfigPage />)}
+              {wrapLazy(<ContractTypesConfigPage />, <TableSkeleton rows={6} columns={6} showActions />)}
             </ProtectedRoute>
           }
         />
@@ -268,7 +272,7 @@ export function AppRouter() {
           path="forms"
           element={
             <ProtectedRoute permission="forms:read">
-              {wrapLazy(<FormsListPage />)}
+              {wrapLazy(<FormsListPage />, <TemplateLibrarySkeleton cards={6} />)}
             </ProtectedRoute>
           }
         />
@@ -276,7 +280,7 @@ export function AppRouter() {
           path="forms/:id/builder"
           element={
             <ProtectedRoute permission="forms:read">
-              {wrapLazy(<FormBuilderPage />)}
+              {wrapLazy(<FormBuilderPage />, <FormSkeleton fields={6} />)}
             </ProtectedRoute>
           }
         />
@@ -284,7 +288,7 @@ export function AppRouter() {
           path="templates"
           element={
             <ProtectedRoute permission="templates:read">
-              {wrapLazy(<TemplatesListPage />)}
+              {wrapLazy(<TemplatesListPage />, <TemplateLibrarySkeleton cards={6} />)}
             </ProtectedRoute>
           }
         />
@@ -292,7 +296,7 @@ export function AppRouter() {
           path="templates/:id/builder"
           element={
             <ProtectedRoute permission="templates:read">
-              {wrapLazy(<TemplateBuilderPage />)}
+              {wrapLazy(<TemplateBuilderPage />, <DraftingSkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -300,7 +304,7 @@ export function AppRouter() {
           path="clauses"
           element={
             <ProtectedRoute permission="clauses:read">
-              {wrapLazy(<ClauseLibraryPage />)}
+              {wrapLazy(<ClauseLibraryPage />, <ClauseLibrarySkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -308,7 +312,7 @@ export function AppRouter() {
           path="drafting"
           element={
             <ProtectedRoute permission="drafts:read">
-              {wrapLazy(<DraftingIndexPage />)}
+              {wrapLazy(<DraftingIndexPage />, <TemplateLibrarySkeleton cards={6} />)}
             </ProtectedRoute>
           }
         />
@@ -316,7 +320,7 @@ export function AppRouter() {
           path="contracts/:id/draft"
           element={
             <ProtectedRoute permission="drafts:read">
-              {wrapLazy(<DraftingWorkspacePage />)}
+              {wrapLazy(<DraftingWorkspacePage />, <DraftingSkeleton />)}
             </ProtectedRoute>
           }
         />
@@ -324,7 +328,7 @@ export function AppRouter() {
           path="workflows"
           element={
             <ProtectedRoute permission="workflows:read">
-              {wrapLazy(<WorkflowsListPage />)}
+              {wrapLazy(<WorkflowsListPage />, <TemplateLibrarySkeleton cards={6} />)}
             </ProtectedRoute>
           }
         />
@@ -332,7 +336,7 @@ export function AppRouter() {
           path="workflows/:id/builder"
           element={
             <ProtectedRoute permission="workflows:read">
-              {wrapLazy(<WorkflowBuilderPage />)}
+              {wrapLazy(<WorkflowBuilderPage />, <WorkflowSkeleton />)}
             </ProtectedRoute>
           }
         />

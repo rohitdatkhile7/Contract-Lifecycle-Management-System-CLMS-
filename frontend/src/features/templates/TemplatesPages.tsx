@@ -33,10 +33,12 @@ import {
   Button,
   Card,
   EmptyState,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { DraftingSkeleton, TemplateLibrarySkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 
@@ -55,26 +57,26 @@ export function TemplatesListPage() {
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, error, runLoad } = usePageLoading(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ name: '', code: '', description: '', contractTypeId: '' });
 
   const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [tpls, t] = await Promise.all([
-        templatesApi.list({
-          ...(q.trim() ? { q: q.trim() } : {}),
-          ...(typeFilter ? { contractTypeId: typeFilter } : {}),
-        }),
-        contractsApi.listTypes(),
-      ]);
-      setTemplates(tpls);
-      setTypes(t);
-    } finally {
-      setLoading(false);
-    }
-  }, [q, typeFilter]);
+    await runLoad(
+      async () => {
+        const [tpls, t] = await Promise.all([
+          templatesApi.list({
+            ...(q.trim() ? { q: q.trim() } : {}),
+            ...(typeFilter ? { contractTypeId: typeFilter } : {}),
+          }),
+          contractsApi.listTypes(),
+        ]);
+        setTemplates(tpls);
+        setTypes(t);
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load document templates')
+    );
+  }, [q, typeFilter, runLoad]);
 
   useEffect(() => {
     loadData();
@@ -185,15 +187,24 @@ export function TemplatesListPage() {
         </div>
       </Card>
 
-      {loading ? (
-        <LoadingSkeleton rows={5} />
+      {error && templates.length === 0 ? (
+        <Card className="p-8 text-center">
+          <div className="text-sm font-medium text-primary">{error}</div>
+          <Button variant="outline" size="sm" className="mt-3" onClick={loadData}>
+            Retry
+          </Button>
+        </Card>
+      ) : initialLoading ? (
+        <TemplateLibrarySkeleton cards={6} />
       ) : templates.length === 0 ? (
         <EmptyState
           icon={<FileCode2 className="h-5 w-5" />}
           title="No document templates found"
           description="Create reusable agreement templates with smart fields and default legal clauses."
         />
-      ) : viewMode === 'grid' ? (
+      ) : (
+        <LoadingOverlay loading={isRefreshing}>
+          {viewMode === 'grid' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {templates.map((t) => {
             const published = t.versions.find((v) => v.status === 'PUBLISHED');
@@ -291,6 +302,8 @@ export function TemplatesListPage() {
             </table>
           </div>
         </Card>
+      )}
+        </LoadingOverlay>
       )}
 
       <Modal
@@ -464,7 +477,7 @@ export function TemplateBuilderPage() {
     setPreviewData(res);
   };
 
-  if (!template || !activeVersion) return <LoadingSkeleton rows={6} />;
+  if (!template || !activeVersion) return <DraftingSkeleton />;
 
   return (
     <div className="space-y-5">

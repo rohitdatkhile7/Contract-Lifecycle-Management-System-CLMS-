@@ -40,14 +40,18 @@ import {
 } from '../../utils/formatters';
 import { useAppDispatch } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
+import { AnimatePresence } from 'motion/react';
 import {
   Badge,
   Button,
   Card,
   ConfirmDialog,
-  LoadingSkeleton,
   Modal,
 } from '../../components/ui/UiPrimitives';
+import { ContractDetailSkeleton } from '../../components/skeletons';
+import { ProgressLoader } from '../../components/loaders';
+import { AnimatedTabs, ExpandableSection, FadeIn } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { ContractFormModal } from './ContractFormModal';
 
@@ -62,7 +66,7 @@ export function ContractDetailPage() {
   const [activity, setActivity] = useState<AuditLogEntry[]>([]);
   const [draftWorkspace, setDraftWorkspace] = useState<ContractDraftWorkspace | null>(null);
   const [workflowInstances, setWorkflowInstances] = useState<WorkflowInstance[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, error, runLoad } = usePageLoading(true);
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
 
   const [editOpen, setEditOpen] = useState(false);
@@ -78,25 +82,26 @@ export function ContractDetailPage() {
   const [docCategory, setDocCategory] = useState<DocumentCategory>('MAIN_AGREEMENT');
   const [docSummary, setDocSummary] = useState('');
   const [docUploading, setDocUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
 
   const loadData = useCallback(async () => {
     if (!id) return;
-    setLoading(true);
-    try {
-      const [c, act, ws, wfs] = await Promise.all([
-        contractsApi.getById(id),
-        contractsApi.activity(id),
-        draftingApi.getWorkspace(id).catch(() => null),
-        workflowsApi.listInstances({ contractId: id }).catch(() => []),
-      ]);
-      setContract(c);
-      setActivity(act);
-      setDraftWorkspace(ws);
-      setWorkflowInstances(wfs);
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+    await runLoad(
+      async () => {
+        const [c, act, ws, wfs] = await Promise.all([
+          contractsApi.getById(id),
+          contractsApi.activity(id),
+          draftingApi.getWorkspace(id).catch(() => null),
+          workflowsApi.listInstances({ contractId: id }).catch(() => []),
+        ]);
+        setContract(c);
+        setActivity(act);
+        setDraftWorkspace(ws);
+        setWorkflowInstances(wfs);
+      },
+      (err) => getApiErrorMessage(err, 'Unable to load contract record')
+    );
+  }, [id, runLoad]);
 
   useEffect(() => {
     loadData();
@@ -155,13 +160,14 @@ export function ContractDetailPage() {
     e.preventDefault();
     if (!contract || !docFile) return;
     setDocUploading(true);
+    setUploadProgress(0);
     try {
       const fd = new FormData();
       fd.append('file', docFile);
       fd.append('title', docTitle.trim() || docFile.name);
       fd.append('category', docCategory);
       if (docSummary.trim()) fd.append('changeSummary', docSummary.trim());
-      await documentsApi.upload(contract.id, fd);
+      await documentsApi.upload(contract.id, fd, setUploadProgress);
       dispatch(pushToast({ type: 'success', title: 'Document uploaded' }));
       setUploadOpen(false);
       setDocFile(null);
@@ -174,6 +180,7 @@ export function ContractDetailPage() {
       );
     } finally {
       setDocUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -181,11 +188,12 @@ export function ContractDetailPage() {
     e.preventDefault();
     if (!replaceDoc || !docFile) return;
     setDocUploading(true);
+    setUploadProgress(0);
     try {
       const fd = new FormData();
       fd.append('file', docFile);
       if (docSummary.trim()) fd.append('changeSummary', docSummary.trim());
-      await documentsApi.replace(replaceDoc.id, fd);
+      await documentsApi.replace(replaceDoc.id, fd, setUploadProgress);
       dispatch(pushToast({ type: 'success', title: 'New document version uploaded' }));
       setReplaceDoc(null);
       setDocFile(null);
@@ -201,6 +209,7 @@ export function ContractDetailPage() {
       );
     } finally {
       setDocUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -222,9 +231,22 @@ export function ContractDetailPage() {
     }
   };
 
-  if (loading || !contract) {
-    return <LoadingSkeleton rows={8} />;
+  if (initialLoading) {
+    return <ContractDetailSkeleton />;
   }
+
+  if (error && !contract) {
+    return (
+      <Card className="p-8 text-center">
+        <div className="text-sm font-medium text-primary">{error}</div>
+        <Button variant="outline" size="sm" className="mt-3" onClick={loadData}>
+          Retry
+        </Button>
+      </Card>
+    );
+  }
+
+  if (!contract) return null;
 
   const nextStatuses = ALLOWED_STATUS_TRANSITIONS[contract.status] || [];
   const draftVersions = draftWorkspace?.draft?.versions || [];
@@ -324,25 +346,18 @@ export function ContractDetailPage() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-subtle flex gap-5 overflow-x-auto text-xs sm:text-sm font-medium">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setActiveTab(t.key)}
-            className={`pb-2.5 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === t.key
-                ? 'border-accent text-primary'
-                : 'border-transparent text-secondary hover:text-primary'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Animated Tabs */}
+      <AnimatedTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        layoutId="contract-detail-tabs"
+      />
 
+      <AnimatePresence mode="wait" initial={false}>
       {/* Tab: Overview */}
       {activeTab === 'overview' && (
+        <FadeIn key="overview">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <Card className="lg:col-span-2 p-5 sm:p-6 space-y-6">
             <div>
@@ -432,10 +447,12 @@ export function ContractDetailPage() {
             )}
           </Card>
         </div>
+        </FadeIn>
       )}
 
       {/* Tab: Details & Counterparty */}
       {activeTab === 'details' && (
+        <FadeIn key="details">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
@@ -511,10 +528,12 @@ export function ContractDetailPage() {
             )}
           </Card>
         </div>
+        </FadeIn>
       )}
 
       {/* Tab: Documents */}
       {activeTab === 'documents' && (
+        <FadeIn key="documents">
         <Card className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -611,7 +630,7 @@ export function ContractDetailPage() {
                       </div>
                     </div>
 
-                    {isExpanded && (
+                    <ExpandableSection open={isExpanded}>
                       <div className="border-t border-subtle bg-surface px-4 py-3">
                         <div className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2">
                           Immutable Version History
@@ -646,17 +665,19 @@ export function ContractDetailPage() {
                           ))}
                         </div>
                       </div>
-                    )}
+                    </ExpandableSection>
                   </div>
                 );
               })}
             </div>
           )}
         </Card>
+        </FadeIn>
       )}
 
       {/* Tab: Draft Versions */}
       {activeTab === 'versions' && (
+        <FadeIn key="versions">
         <Card className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -712,10 +733,12 @@ export function ContractDetailPage() {
             </div>
           )}
         </Card>
+        </FadeIn>
       )}
 
       {/* Tab: Workflow */}
       {activeTab === 'workflow' && (
+        <FadeIn key="workflow">
         <Card className="p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -777,10 +800,12 @@ export function ContractDetailPage() {
             </div>
           )}
         </Card>
+        </FadeIn>
       )}
 
       {/* Tab: Activity */}
       {activeTab === 'activity' && (
+        <FadeIn key="activity">
         <Card className="p-5 sm:p-6">
           <h2 className="text-sm font-semibold text-primary mb-4">Contract Activity Timeline</h2>
           <div className="space-y-4">
@@ -806,7 +831,9 @@ export function ContractDetailPage() {
             )}
           </div>
         </Card>
+        </FadeIn>
       )}
+      </AnimatePresence>
 
       <ContractFormModal
         open={editOpen}
@@ -860,6 +887,9 @@ export function ContractDetailPage() {
               className="block w-full text-xs text-secondary file:mr-3 file:rounded-lg file:border file:border-strong file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary hover:file:bg-hover"
             />
           </div>
+          {docUploading && (
+            <ProgressLoader progress={uploadProgress} label="Uploading to object storage..." />
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setUploadOpen(false)}>
               Cancel
@@ -902,6 +932,9 @@ export function ContractDetailPage() {
               className="block w-full text-xs text-secondary file:mr-3 file:rounded-lg file:border file:border-strong file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary hover:file:bg-hover"
             />
           </div>
+          {docUploading && (
+            <ProgressLoader progress={uploadProgress} label="Uploading replacement version..." />
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setReplaceDoc(null)}>
               Cancel

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -50,7 +50,8 @@ import { authApi } from '../../api/auth.api';
 import { notificationsApi } from '../../api/domain.api';
 import { hasPermission } from '../../utils/permissions';
 import { formatDateTime } from '../../utils/formatters';
-import { TIMINGS, dropdownVariants, pageVariants } from '../../design-system/motion';
+import { TIMINGS, dropdownVariants, modalBackdropVariants, drawerLeftVariants } from '../../design-system/motion';
+import { AnimatedNumber, PageTransition, Tooltip } from '../motion';
 
 interface NavItem {
   to: string;
@@ -93,7 +94,9 @@ export function AppShell() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  const outlet = useOutlet();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const mainScrollRef = useRef<HTMLElement>(null);
 
   const { user, organization } = useAppSelector((s) => s.auth);
   const { sidebarCollapsed, mobileSidebarOpen, theme } = useAppSelector((s) => s.ui);
@@ -155,12 +158,13 @@ export function AppShell() {
     []
   );
 
-  // Close mobile drawer & dropdowns on navigation
+  // Close mobile drawer & dropdowns on navigation, scroll workspace top smoothly
   useEffect(() => {
     dispatch(setMobileSidebarOpen(false));
     setNotifOpen(false);
     setUserMenuOpen(false);
     setQuickCreateOpen(false);
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, [location.pathname, dispatch]);
 
   // Global keyboard shortcut (Ctrl/Cmd + K) for search
@@ -297,43 +301,43 @@ export function AppShell() {
               {visibleItems.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    title={collapsed ? item.label : undefined}
-                    className={({ isActive }) =>
-                      `group relative flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
-                        isActive
-                          ? 'bg-accent-soft text-primary'
-                          : 'text-secondary hover:bg-hover hover:text-primary'
-                      }`
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        {isActive && (
-                          <motion.span
-                            layoutId="sidebar-active-indicator"
-                            transition={TIMINGS.sidebar}
-                            className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent"
-                          />
-                        )}
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              isActive ? 'text-accent' : 'text-muted group-hover:text-primary'
-                            }`}
-                          />
-                          {!collapsed && <span className="truncate">{item.label}</span>}
-                        </span>
-                        {!collapsed && item.to === '/notifications' && unreadCount > 0 && (
-                          <span className="rounded-full bg-accent px-1.5 py-0.2 text-[10px] font-semibold text-white tabular-nums">
-                            {unreadCount}
+                  <Tooltip key={item.to} content={item.label} side="right" disabled={!collapsed}>
+                    <NavLink
+                      to={item.to}
+                      className={({ isActive }) =>
+                        `group relative w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+                          isActive
+                            ? 'bg-accent-soft text-primary'
+                            : 'text-secondary hover:bg-hover hover:text-primary'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <motion.span
+                              layoutId="sidebar-active-indicator"
+                              transition={TIMINGS.sidebar}
+                              className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent"
+                            />
+                          )}
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`h-4 w-4 shrink-0 transition-colors ${
+                                isActive ? 'text-accent' : 'text-muted group-hover:text-primary'
+                              }`}
+                            />
+                            {!collapsed && <span className="truncate">{item.label}</span>}
                           </span>
-                        )}
-                      </>
-                    )}
-                  </NavLink>
+                          {!collapsed && item.to === '/notifications' && unreadCount > 0 && (
+                            <span className="rounded-full bg-accent px-1.5 py-0.2 text-[10px] font-semibold text-white">
+                              <AnimatedNumber value={unreadCount} />
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  </Tooltip>
                 );
               })}
             </div>
@@ -382,17 +386,18 @@ export function AppShell() {
       <AnimatePresence>
         {mobileSidebarOpen && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             onClick={() => dispatch(setMobileSidebarOpen(false))}
             className="fixed inset-0 z-50 flex lg:hidden bg-black/65 backdrop-blur-xs"
           >
             <motion.aside
-              initial={{ x: -260 }}
-              animate={{ x: 0 }}
-              exit={{ x: -260 }}
-              transition={TIMINGS.drawer}
+              variants={drawerLeftVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
               onClick={(e) => e.stopPropagation()}
               className="relative w-64 h-full border-r border-subtle bg-sidebar"
             >
@@ -518,9 +523,20 @@ export function AppShell() {
               onClick={() => dispatch(toggleTheme())}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-surface text-secondary hover:bg-hover hover:text-primary transition-colors cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-surface text-secondary hover:bg-hover hover:text-primary transition-colors cursor-pointer overflow-hidden"
             >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={theme}
+                  initial={{ opacity: 0, rotate: -25, scale: 0.8 }}
+                  animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                  exit={{ opacity: 0, rotate: 25, scale: 0.8 }}
+                  transition={TIMINGS.micro}
+                  className="flex items-center justify-center"
+                >
+                  {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                </motion.span>
+              </AnimatePresence>
             </button>
 
             {/* Notifications */}
@@ -536,9 +552,15 @@ export function AppShell() {
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-white tabular-nums">
+                  <motion.span
+                    key={unreadCount}
+                    initial={{ scale: 0.75 }}
+                    animate={{ scale: 1 }}
+                    transition={TIMINGS.micro}
+                    className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-white tabular-nums"
+                  >
                     {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
+                  </motion.span>
                 )}
               </button>
 
@@ -666,16 +688,12 @@ export function AppShell() {
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
-          <motion.div
-            key={location.pathname}
-            variants={pageVariants}
-            initial="initial"
-            animate="animate"
-            className="mx-auto max-w-[1400px]"
-          >
-            <Outlet />
-          </motion.div>
+        <main ref={mainScrollRef} className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+          <AnimatePresence mode="wait" initial={false}>
+            <PageTransition routeKey={location.pathname} className="mx-auto max-w-[1400px]">
+              {outlet}
+            </PageTransition>
+          </AnimatePresence>
         </main>
       </div>
     </div>

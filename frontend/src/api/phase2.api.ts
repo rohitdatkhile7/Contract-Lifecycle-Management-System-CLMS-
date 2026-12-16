@@ -81,11 +81,20 @@ export const requestsApi = {
   reject: async (id: string, reason: string) => {
     await axiosClient.post(`/requests/${id}/reject`, { reason });
   },
-  uploadAttachment: async (id: string, file: File) => {
+  uploadAttachment: async (
+    id: string,
+    file: File,
+    onUploadProgress?: (pct: number) => void
+  ) => {
     const fd = new FormData();
     fd.append('file', file);
     const res = await axiosClient.post(`/requests/${id}/attachments`, fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (evt) => {
+        if (onUploadProgress && evt.total) {
+          onUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+        }
+      },
     });
     return res.data.data;
   },

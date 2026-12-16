@@ -40,12 +40,14 @@ import {
   Button,
   Card,
   EmptyState,
-  LoadingSkeleton,
   Modal,
   PageHeader,
   PaginationBar,
   Stepper,
 } from '../../components/ui/UiPrimitives';
+import { ContractDetailSkeleton, TableSkeleton } from '../../components/skeletons';
+import { LoadingOverlay, ProgressLoader } from '../../components/loaders';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
 
@@ -58,7 +60,7 @@ export function RequestsListPage({ mineOnly = false }: { mineOnly?: boolean }) {
 
   const [items, setItems] = useState<ContractRequest[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>();
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, error, runLoad } = usePageLoading(true);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<ContractRequestStatus | ''>('');
   const [page, setPage] = useState(1);
@@ -88,21 +90,21 @@ export function RequestsListPage({ mineOnly = false }: { mineOnly?: boolean }) {
   });
 
   const loadList = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await requestsApi.list({
-        page,
-        limit: 15,
-        ...(mineOnly ? { mine: 'true' } : {}),
-        ...(q.trim() ? { q: q.trim() } : {}),
-        ...(status ? { status } : {}),
-      });
-      setItems(res.data);
-      setMeta(res.meta);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, mineOnly, q, status]);
+    await runLoad(
+      async () => {
+        const res = await requestsApi.list({
+          page,
+          limit: 15,
+          ...(mineOnly ? { mine: 'true' } : {}),
+          ...(q.trim() ? { q: q.trim() } : {}),
+          ...(status ? { status } : {}),
+        });
+        setItems(res.data);
+        setMeta(res.meta);
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load contract requests')
+    );
+  }, [page, mineOnly, q, status, runLoad]);
 
   useEffect(() => {
     loadList();
@@ -259,8 +261,15 @@ export function RequestsListPage({ mineOnly = false }: { mineOnly?: boolean }) {
         </select>
       </Card>
 
-      {loading ? (
-        <LoadingSkeleton rows={5} />
+      {error && items.length === 0 ? (
+        <Card className="p-8 text-center">
+          <div className="text-sm font-medium text-primary">{error}</div>
+          <Button variant="outline" size="sm" className="mt-3" onClick={loadList}>
+            Retry
+          </Button>
+        </Card>
+      ) : initialLoading ? (
+        <TableSkeleton rows={6} columns={6} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={<FilePlus2 className="h-5 w-5" />}
@@ -275,6 +284,7 @@ export function RequestsListPage({ mineOnly = false }: { mineOnly?: boolean }) {
           }
         />
       ) : (
+        <LoadingOverlay loading={isRefreshing}>
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
@@ -341,6 +351,7 @@ export function RequestsListPage({ mineOnly = false }: { mineOnly?: boolean }) {
           </div>
           <PaginationBar meta={meta} onPageChange={setPage} />
         </Card>
+        </LoadingOverlay>
       )}
 
       <Modal
@@ -566,20 +577,22 @@ export function RequestDetailPage() {
   const { id } = useParams<{ id: string }>();
   const dispatch = useAppDispatch();
   const [req, setReq] = useState<ContractRequest | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, error, runLoad } = usePageLoading(true);
   const [formValues, setFormValues] = useState<Record<string, any>>({});
+  const [attUploading, setAttUploading] = useState(false);
+  const [attProgress, setAttProgress] = useState(0);
 
   const loadData = useCallback(async () => {
     if (!id) return;
-    setLoading(true);
-    try {
-      const data = await requestsApi.getById(id);
-      setReq(data);
-      setFormValues(data.submission?.values || {});
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+    await runLoad(
+      async () => {
+        const data = await requestsApi.getById(id);
+        setReq(data);
+        setFormValues(data.submission?.values || {});
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load request details')
+    );
+  }, [id, runLoad]);
 
   useEffect(() => {
     loadData();
@@ -613,12 +626,17 @@ export function RequestDetailPage() {
   const handleUploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !req) return;
+    setAttUploading(true);
+    setAttProgress(0);
     try {
-      await requestsApi.uploadAttachment(req.id, file);
+      await requestsApi.uploadAttachment(req.id, file, setAttProgress);
       dispatch(pushToast({ type: 'success', title: 'Supporting attachment uploaded' }));
       loadData();
     } catch (err) {
       dispatch(pushToast({ type: 'error', title: getApiErrorMessage(err) }));
+    } finally {
+      setAttUploading(false);
+      setAttProgress(0);
     }
   };
 
@@ -633,7 +651,20 @@ export function RequestDetailPage() {
     URL.revokeObjectURL(url);
   };
 
-  if (loading || !req) return <LoadingSkeleton rows={7} />;
+  if (initialLoading) return <ContractDetailSkeleton />;
+
+  if (error && !req) {
+    return (
+      <Card className="p-8 text-center">
+        <div className="text-sm font-medium text-primary">{error}</div>
+        <Button variant="outline" size="sm" className="mt-3" onClick={loadData}>
+          Retry
+        </Button>
+      </Card>
+    );
+  }
+
+  if (!req) return null;
 
   return (
     <div className="space-y-6">
@@ -754,6 +785,9 @@ export function RequestDetailPage() {
                 />
               </label>
             </div>
+            {attUploading && (
+              <ProgressLoader progress={attProgress} label="Uploading attachment..." />
+            )}
             {(req.attachments || []).length === 0 ? (
               <p className="text-xs text-secondary">No supporting documents attached.</p>
             ) : (

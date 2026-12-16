@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
-import { MotionConfig } from 'motion/react';
 import { store } from './store';
+import { MotionProvider } from './components/motion';
 import { useAppDispatch, useAppSelector } from './store/hooks';
 import { clearAuth, markInitialized, setSessionUser } from './store/slices/authSlice';
 import { authApi } from './api/auth.api';
@@ -46,11 +46,11 @@ function SessionBootstrap() {
 export function App() {
   return (
     <Provider store={store}>
-      <MotionConfig reducedMotion="user">
+      <MotionProvider>
         <BrowserRouter>
           <SessionBootstrap />
         </BrowserRouter>
-      </MotionConfig>
+      </MotionProvider>
     </Provider>
   );
 }

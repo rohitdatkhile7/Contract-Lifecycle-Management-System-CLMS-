@@ -30,10 +30,17 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   PageHeader,
   PaginationBar,
 } from '../../components/ui/UiPrimitives';
+import {
+  FormSkeleton,
+  NotificationsSkeleton,
+  TableSkeleton,
+} from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { Switch } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 export function NotificationsPage() {
@@ -42,11 +49,10 @@ export function NotificationsPage() {
   const [meta, setMeta] = useState<PaginationMeta>();
   const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, runLoad } = usePageLoading(true);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
+    await runLoad(async () => {
       const [nRes, pRes] = await Promise.all([
         notificationsApi.list({ page, limit: 20 }),
         notificationsApi.getPreferences(),
@@ -55,10 +61,8 @@ export function NotificationsPage() {
       setMeta(nRes.meta);
       setPrefs(pRes);
       dispatch(setNotifications({ items: nRes.data.slice(0, 8), unreadCount: nRes.unreadCount }));
-    } finally {
-      setLoading(false);
-    }
-  }, [page, dispatch]);
+    });
+  }, [page, dispatch, runLoad]);
 
   useEffect(() => {
     loadData();
@@ -118,11 +122,13 @@ export function NotificationsPage() {
         }
       />
 
+      {initialLoading ? (
+        <NotificationsSkeleton rows={6} />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <Card className="lg:col-span-2 overflow-hidden">
-          {loading ? (
-            <LoadingSkeleton rows={6} />
-          ) : items.length === 0 ? (
+        <LoadingOverlay loading={isRefreshing} className="lg:col-span-2">
+        <Card className="overflow-hidden">
+          {items.length === 0 ? (
             <div className="p-10 text-center text-xs sm:text-sm text-secondary">
               <Bell className="h-7 w-7 mx-auto text-muted mb-2" />
               No notifications recorded yet.
@@ -167,6 +173,7 @@ export function NotificationsPage() {
             </>
           )}
         </Card>
+        </LoadingOverlay>
 
         <Card className="p-5 h-fit space-y-4">
           <h2 className="text-sm font-semibold text-primary">Notification Preferences</h2>
@@ -179,20 +186,20 @@ export function NotificationsPage() {
                 { key: 'onContractAssigned', label: 'Contract owner assignments' },
                 { key: 'onExpirationReminder', label: 'Upcoming expiration reminders' },
               ].map((p) => (
-                <label key={p.key} className="flex items-center justify-between cursor-pointer">
+                <div key={p.key} className="flex items-center justify-between gap-3">
                   <span className="text-secondary">{p.label}</span>
-                  <input
-                    type="checkbox"
+                  <Switch
                     checked={Boolean(prefs[p.key])}
                     onChange={() => handlePrefToggle(p.key)}
-                    className="accent-[var(--accent-primary)]"
+                    ariaLabel={p.label}
                   />
-                </label>
+                </div>
               ))}
             </div>
           )}
         </Card>
       </div>
+      )}
     </div>
   );
 }
@@ -200,14 +207,13 @@ export function NotificationsPage() {
 export function AuditLogsPage() {
   const [items, setItems] = useState<AuditLogEntry[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>();
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, runLoad } = usePageLoading(true);
   const [action, setAction] = useState('');
   const [entityType, setEntityType] = useState('');
   const [page, setPage] = useState(1);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
+    await runLoad(async () => {
       const res = await auditApi.list({
         page,
         limit: 25,
@@ -216,10 +222,8 @@ export function AuditLogsPage() {
       });
       setItems(res.data);
       setMeta(res.meta);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, action, entityType]);
+    });
+  }, [page, action, entityType, runLoad]);
 
   useEffect(() => {
     loadData();
@@ -261,9 +265,10 @@ export function AuditLogsPage() {
         </select>
       </Card>
 
-      {loading ? (
-        <LoadingSkeleton rows={7} />
+      {initialLoading ? (
+        <TableSkeleton rows={8} columns={5} />
       ) : (
+        <LoadingOverlay loading={isRefreshing}>
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -308,6 +313,7 @@ export function AuditLogsPage() {
           </div>
           <PaginationBar meta={meta} onPageChange={setPage} />
         </Card>
+        </LoadingOverlay>
       )}
     </div>
   );
@@ -411,7 +417,7 @@ export function OrganizationSettingsPage() {
     }
   };
 
-  if (!org) return <LoadingSkeleton rows={6} />;
+  if (!org) return <FormSkeleton fields={6} />;
 
   return (
     <div className="space-y-6">

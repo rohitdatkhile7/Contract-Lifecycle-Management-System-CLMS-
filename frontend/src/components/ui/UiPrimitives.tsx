@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertTriangle,
@@ -19,6 +20,29 @@ import {
   modalPanelVariants,
   toastVariants,
 } from '../../design-system/motion';
+import { ButtonLoader } from '../loaders';
+import { TableSkeleton } from '../skeletons';
+
+function useOverlayBehavior(open: boolean, onClose: () => void, lockDisabled = false) {
+  useEffect(() => {
+    if (!open || lockDisabled) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose, lockDisabled]);
+}
 
 export function Button({
   children,
@@ -54,9 +78,7 @@ export function Button({
       className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${variants[variant]} ${sizes[size]} ${className}`}
       {...(props as any)}
     >
-      {loading && (
-        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-      )}
+      {loading && <ButtonLoader />}
       {children}
     </motion.button>
   );
@@ -111,7 +133,7 @@ export function MetricCard({
   trend,
 }: {
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   sub?: string;
   icon: React.ReactNode;
   tone?: 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
@@ -158,7 +180,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 ${className}`}
     >
       {dotClass && <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />}
       {children}
@@ -195,7 +217,7 @@ export function Stepper({
               }`}
             >
               <span
-                className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold ${
+                className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold transition-colors ${
                   active
                     ? 'bg-accent text-white'
                     : done
@@ -227,29 +249,24 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-strong bg-surface px-6 py-14 text-center">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={TIMINGS.hover}
+      className="flex flex-col items-center justify-center rounded-xl border border-dashed border-strong bg-surface px-6 py-14 text-center"
+    >
       <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-elevated text-secondary">
         {icon}
       </div>
       <h3 className="text-sm font-semibold text-primary">{title}</h3>
       <p className="mt-1 max-w-sm text-xs text-secondary">{description}</p>
       {action && <div className="mt-4">{action}</div>}
-    </div>
+    </motion.div>
   );
 }
 
 export function LoadingSkeleton({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="space-y-3 rounded-xl border border-subtle bg-surface p-5">
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-4">
-          <div className="h-3.5 w-24 rounded skeleton-shimmer" />
-          <div className="h-3.5 flex-1 rounded skeleton-shimmer" />
-          <div className="h-3.5 w-20 rounded skeleton-shimmer" />
-        </div>
-      ))}
-    </div>
-  );
+  return <TableSkeleton rows={rows} columns={5} />;
 }
 
 export function Modal({
@@ -267,6 +284,8 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  useOverlayBehavior(open, onClose);
+
   return (
     <AnimatePresence>
       {open && (
@@ -286,6 +305,7 @@ export function Modal({
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
+            aria-label={title}
             className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-xl border border-strong bg-surface shadow-2xl`}
           >
             <div className="flex items-start justify-between border-b border-subtle px-6 py-4">
@@ -322,6 +342,8 @@ export function Drawer({
   subtitle?: string;
   children: React.ReactNode;
 }) {
+  useOverlayBehavior(open, onClose);
+
   return (
     <AnimatePresence>
       {open && (
@@ -341,6 +363,7 @@ export function Drawer({
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
+            aria-label={title}
             className="h-full w-full max-w-lg flex flex-col border-l border-strong bg-surface shadow-2xl"
           >
             <div className="flex items-start justify-between border-b border-subtle px-6 py-4">
@@ -383,6 +406,8 @@ export function ConfirmDialog({
   variant?: 'danger' | 'primary';
   loading?: boolean;
 }) {
+  useOverlayBehavior(open, onClose, loading);
+
   return (
     <AnimatePresence>
       {open && (
@@ -391,7 +416,7 @@ export function ConfirmDialog({
           initial="initial"
           animate="animate"
           exit="exit"
-          onClick={onClose}
+          onClick={loading ? undefined : onClose}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
         >
           <motion.div
@@ -400,6 +425,9 @@ export function ConfirmDialog({
             animate="animate"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={title}
             className="w-full max-w-md rounded-xl border border-strong bg-surface p-6 shadow-2xl"
           >
             <div className="flex items-start gap-3">
@@ -481,22 +509,27 @@ export function ToastContainer() {
   const toasts = useAppSelector((s) => s.ui.toasts);
   const dispatch = useAppDispatch();
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (toasts.length === 0) return;
-    const timers = toasts.map((t) => setTimeout(() => dispatch(dismissToast(t.id)), 4500));
+    const timers = toasts.map((t) => setTimeout(() => dispatch(dismissToast(t.id)), 4800));
     return () => timers.forEach(clearTimeout);
   }, [toasts, dispatch]);
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div
+      aria-live="polite"
+      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+    >
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div
             key={t.id}
+            layout
             variants={toastVariants}
             initial="initial"
             animate="animate"
             exit="exit"
+            role="status"
             className="pointer-events-auto flex items-start gap-3 rounded-xl border border-strong bg-elevated p-3.5 shadow-xl"
           >
             {t.type === 'success' && (
@@ -505,10 +538,22 @@ export function ToastContainer() {
             {t.type === 'error' && (
               <AlertTriangle className="h-4.5 w-4.5 shrink-0 text-danger mt-0.5" />
             )}
+            {t.type === 'warning' && (
+              <AlertTriangle className="h-4.5 w-4.5 shrink-0 text-warning mt-0.5" />
+            )}
             {t.type === 'info' && <Info className="h-4.5 w-4.5 shrink-0 text-info mt-0.5" />}
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-primary">{t.title}</p>
               {t.description && <p className="mt-0.5 text-[11px] text-secondary">{t.description}</p>}
+              {t.actionPath && t.actionLabel && (
+                <Link
+                  to={t.actionPath}
+                  onClick={() => dispatch(dismissToast(t.id))}
+                  className="mt-1 inline-block text-[11px] font-medium text-accent hover:underline"
+                >
+                  {t.actionLabel} →
+                </Link>
+              )}
             </div>
             <button
               onClick={() => dispatch(dismissToast(t.id))}

@@ -10,10 +10,10 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { TemplateLibrarySkeleton } from '../../components/skeletons';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 export function DepartmentsPage() {
@@ -103,7 +103,7 @@ export function DepartmentsPage() {
       />
 
       {loading ? (
-        <LoadingSkeleton rows={5} />
+        <TemplateLibrarySkeleton cards={6} />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {items.map((d) => (

@@ -37,24 +37,27 @@ import {
   Button,
   Card,
   EmptyState,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { DraftingSkeleton, TemplateLibrarySkeleton } from '../../components/skeletons';
+import { LoadingOverlay, ProgressLoader } from '../../components/loaders';
+import { AnimatedTabs } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 
 export function DraftingIndexPage() {
   const [contracts, setContracts] = useState<Contract[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, runLoad } = usePageLoading(true);
   const [q, setQ] = useState('');
 
   useEffect(() => {
-    contractsApi
-      .list({ limit: 30, ...(q.trim() ? { q: q.trim() } : {}) })
-      .then((res) => setContracts(res.data))
-      .finally(() => setLoading(false));
-  }, [q]);
+    runLoad(async () => {
+      const res = await contractsApi.list({ limit: 30, ...(q.trim() ? { q: q.trim() } : {}) });
+      setContracts(res.data);
+    });
+  }, [q, runLoad]);
 
   return (
     <div className="space-y-5">
@@ -80,8 +83,8 @@ export function DraftingIndexPage() {
         />
       </Card>
 
-      {loading ? (
-        <LoadingSkeleton rows={5} />
+      {initialLoading ? (
+        <TemplateLibrarySkeleton cards={6} />
       ) : contracts.length === 0 ? (
         <EmptyState
           icon={<FileEdit className="h-5 w-5" />}
@@ -89,6 +92,7 @@ export function DraftingIndexPage() {
           description="Create a contract in the repository or submit a contract request to start drafting."
         />
       ) : (
+        <LoadingOverlay loading={isRefreshing}>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {contracts.map((c) => (
             <Card key={c.id} hover className="p-4 flex flex-col justify-between gap-3">
@@ -123,6 +127,7 @@ export function DraftingIndexPage() {
             </Card>
           ))}
         </div>
+        </LoadingOverlay>
       )}
     </div>
   );
@@ -350,7 +355,7 @@ export function DraftingWorkspacePage() {
     URL.revokeObjectURL(url);
   };
 
-  if (loading || !workspace) return <LoadingSkeleton rows={7} />;
+  if (loading || !workspace) return <DraftingSkeleton />;
 
   const { contract, draft, clauseInstances, defaultVariables } = workspace;
   const activeWf = wfInstances[0];
@@ -581,28 +586,19 @@ export function DraftingWorkspacePage() {
 
           {/* RIGHT PANEL: Clauses, Variables, Versions, Export */}
           <Card className="lg:col-span-12 xl:col-span-4 p-4 flex flex-col gap-4 h-fit">
-            <div className="grid grid-cols-4 gap-1 rounded-lg bg-elevated p-1 text-xs font-medium">
-              {(
-                [
-                  { key: 'clauses', label: 'Clauses' },
-                  { key: 'variables', label: 'Variables' },
-                  { key: 'versions', label: 'Versions' },
-                  { key: 'export', label: 'Export' },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setRightTab(t.key)}
-                  className={`rounded-md py-1.5 cursor-pointer transition-colors ${
-                    rightTab === t.key
-                      ? 'bg-surface text-accent font-semibold'
-                      : 'text-secondary hover:text-primary'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <AnimatedTabs
+              variant="pill"
+              fullWidth
+              layoutId="drafting-inspector-tabs"
+              activeTab={rightTab}
+              onChange={setRightTab}
+              tabs={[
+                { key: 'clauses', label: 'Clauses' },
+                { key: 'variables', label: 'Variables' },
+                { key: 'versions', label: 'Versions' },
+                { key: 'export', label: 'Export' },
+              ]}
+            />
 
             {rightTab === 'clauses' && (
               <div className="space-y-4">
@@ -787,6 +783,10 @@ export function DraftingWorkspacePage() {
                     <FileDown className="h-3.5 w-3.5" /> Generate PDF
                   </Button>
                 </div>
+
+                {generating && (
+                  <ProgressLoader label="Rendering document & storing output..." />
+                )}
 
                 <div className="border-t border-subtle pt-3 space-y-2">
                   <div className="font-medium text-primary">Generated Outputs</div>

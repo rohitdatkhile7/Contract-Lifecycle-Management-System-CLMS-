@@ -22,10 +22,10 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { TableSkeleton } from '../../components/skeletons';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 export function ContractTypesConfigPage() {
@@ -105,7 +105,7 @@ export function ContractTypesConfigPage() {
     }
   };
 
-  if (loading) return <LoadingSkeleton rows={6} />;
+  if (loading) return <TableSkeleton rows={6} columns={6} showActions />;
 
   return (
     <div className="space-y-5">

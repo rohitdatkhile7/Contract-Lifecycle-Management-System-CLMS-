@@ -23,6 +23,8 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Button, Modal, Stepper } from '../../components/ui/UiPrimitives';
+import { ProgressLoader } from '../../components/loaders';
+import { FormSkeleton } from '../../components/skeletons';
 
 const contractFormSchema = z.object({
   title: z.string().min(2, 'Title is required').max(300),
@@ -82,6 +84,8 @@ export function ContractFormModal({
   const [customFields, setCustomFields] = useState<ContractCustomField[]>([]);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [initialFile, setInitialFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [loadingLookup, setLoadingLookup] = useState(false);
   const [error, setError] = useState('');
   const [step, setStep] = useState(0);
 
@@ -110,7 +114,9 @@ export function ContractFormModal({
     if (!open) return;
     setError('');
     setInitialFile(null);
+    setUploadProgress(0);
     setStep(0);
+    setLoadingLookup(true);
 
     Promise.all([
       contractsApi.listTypes(),
@@ -119,6 +125,7 @@ export function ContractFormModal({
       contractsApi.listCustomFields(),
       usersApi.list({ limit: 100, isActive: 'true' }).catch(() => ({ data: [] })),
     ]).then(([t, d, cp, cf, u]) => {
+      setLoadingLookup(false);
       setTypes(t);
       setDepartments(d);
       setCounterparties(cp.data);
@@ -232,7 +239,7 @@ export function ContractFormModal({
           fd.append('file', initialFile);
           fd.append('title', initialFile.name);
           fd.append('category', 'MAIN_AGREEMENT');
-          await documentsApi.upload(saved.id, fd);
+          await documentsApi.upload(saved.id, fd, setUploadProgress);
           saved = await contractsApi.getById(saved.id);
         }
         dispatch(pushToast({ type: 'success', title: `Contract ${saved.contractNumber} created` }));
@@ -274,6 +281,9 @@ export function ContractFormModal({
         </div>
       )}
 
+      {loadingLookup ? (
+        <FormSkeleton fields={5} />
+      ) : (
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {/* Step 0: Contract Information */}
         {step === 0 && (
@@ -698,6 +708,9 @@ export function ContractFormModal({
                 )}
               </div>
             </div>
+            {isSubmitting && initialFile && (
+              <ProgressLoader progress={uploadProgress} label="Uploading initial document..." />
+            )}
           </div>
         )}
 
@@ -730,6 +743,7 @@ export function ContractFormModal({
           </div>
         </div>
       </form>
+      )}
     </Modal>
   );
 }

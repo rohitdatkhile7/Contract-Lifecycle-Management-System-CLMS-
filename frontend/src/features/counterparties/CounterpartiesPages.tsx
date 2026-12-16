@@ -30,18 +30,20 @@ import {
   ConfirmDialog,
   Drawer,
   EmptyState,
-  LoadingSkeleton,
   Modal,
   PageHeader,
   PaginationBar,
 } from '../../components/ui/UiPrimitives';
+import { ContractDetailSkeleton, TableSkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 export function CounterpartiesListPage() {
   const dispatch = useAppDispatch();
   const [items, setItems] = useState<Counterparty[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>();
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, error, runLoad } = usePageLoading(true);
   const [q, setQ] = useState('');
   const [type, setType] = useState<CounterpartyType | ''>('');
   const [page, setPage] = useState(1);
@@ -65,20 +67,20 @@ export function CounterpartiesListPage() {
   });
 
   const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await counterpartiesApi.list({
-        page,
-        limit: 15,
-        ...(q.trim() ? { q: q.trim() } : {}),
-        ...(type ? { type } : {}),
-      });
-      setItems(res.data);
-      setMeta(res.meta);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, q, type]);
+    await runLoad(
+      async () => {
+        const res = await counterpartiesApi.list({
+          page,
+          limit: 15,
+          ...(q.trim() ? { q: q.trim() } : {}),
+          ...(type ? { type } : {}),
+        });
+        setItems(res.data);
+        setMeta(res.meta);
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load counterparties')
+    );
+  }, [page, q, type, runLoad]);
 
   useEffect(() => {
     loadData();
@@ -200,8 +202,15 @@ export function CounterpartiesListPage() {
         </select>
       </Card>
 
-      {loading ? (
-        <LoadingSkeleton rows={5} />
+      {error && items.length === 0 ? (
+        <Card className="p-8 text-center">
+          <div className="text-sm font-medium text-primary">{error}</div>
+          <Button variant="outline" size="sm" className="mt-3" onClick={loadData}>
+            Retry
+          </Button>
+        </Card>
+      ) : initialLoading ? (
+        <TableSkeleton rows={6} columns={5} showActions />
       ) : items.length === 0 ? (
         <EmptyState
           icon={<Building2 className="h-5 w-5" />}
@@ -209,6 +218,7 @@ export function CounterpartiesListPage() {
           description="Register vendors, clients, or partners to associate them with agreements."
         />
       ) : (
+        <LoadingOverlay loading={isRefreshing}>
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
@@ -283,6 +293,7 @@ export function CounterpartiesListPage() {
           </div>
           <PaginationBar meta={meta} onPageChange={setPage} />
         </Card>
+        </LoadingOverlay>
       )}
 
       <Drawer
@@ -495,7 +506,7 @@ export function CounterpartyDetailPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  if (loading || !cp) return <LoadingSkeleton rows={6} />;
+  if (loading || !cp) return <ContractDetailSkeleton />;
 
   const totalValue = (cp.contracts || []).reduce((acc, c) => acc + Number(c.contractValue || 0), 0);
 

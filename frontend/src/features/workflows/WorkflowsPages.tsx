@@ -49,10 +49,11 @@ import {
   Badge,
   Button,
   Card,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { TemplateLibrarySkeleton, WorkflowSkeleton } from '../../components/skeletons';
+import { AnimatedTabs, FadeIn } from '../../components/motion';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 const STEP_PALETTE: Array<{ type: WorkflowStepType; label: string; color: string }> = [
@@ -150,7 +151,7 @@ export function WorkflowsListPage() {
     loadData();
   };
 
-  if (loading) return <LoadingSkeleton rows={5} />;
+  if (loading) return <TemplateLibrarySkeleton cards={6} />;
 
   return (
     <div className="space-y-5">
@@ -166,28 +167,15 @@ export function WorkflowsListPage() {
         }
       />
 
-      <div className="border-b border-subtle flex gap-6 text-xs sm:text-sm font-medium">
-        <button
-          onClick={() => setTab('definitions')}
-          className={`pb-2.5 border-b-2 transition-colors cursor-pointer ${
-            tab === 'definitions'
-              ? 'border-accent text-primary'
-              : 'border-transparent text-secondary hover:text-primary'
-          }`}
-        >
-          Workflow Definitions ({workflows.length})
-        </button>
-        <button
-          onClick={() => setTab('instances')}
-          className={`pb-2.5 border-b-2 transition-colors cursor-pointer ${
-            tab === 'instances'
-              ? 'border-accent text-primary'
-              : 'border-transparent text-secondary hover:text-primary'
-          }`}
-        >
-          Execution Instances ({instances.length})
-        </button>
-      </div>
+      <AnimatedTabs
+        activeTab={tab}
+        onChange={setTab}
+        layoutId="workflows-list-tabs"
+        tabs={[
+          { key: 'definitions', label: 'Workflow Definitions', count: workflows.length },
+          { key: 'instances', label: 'Execution Instances', count: instances.length },
+        ]}
+      />
 
       {tab === 'definitions' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -642,7 +630,7 @@ export function WorkflowBuilderPage() {
     );
   };
 
-  if (!workflow) return <LoadingSkeleton rows={6} />;
+  if (!workflow) return <WorkflowSkeleton />;
 
   return (
     <div className="space-y-4">
@@ -791,6 +779,7 @@ export function WorkflowBuilderPage() {
           </div>
 
           {selectedStep ? (
+            <FadeIn key={selectedStep.stepKey}>
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <Badge className="bg-accent-soft text-accent border-accent/25">
@@ -947,7 +936,9 @@ export function WorkflowBuilderPage() {
                 />
               </div>
             </div>
+            </FadeIn>
           ) : selectedEdge ? (
+            <FadeIn key={selectedEdge.id}>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-primary">Transition / Branch</span>
@@ -1069,6 +1060,7 @@ export function WorkflowBuilderPage() {
                 </div>
               </div>
             </div>
+            </FadeIn>
           ) : (
             <p className="text-secondary leading-relaxed">
               Click any node or transition edge on the canvas to edit assignments, due days, or

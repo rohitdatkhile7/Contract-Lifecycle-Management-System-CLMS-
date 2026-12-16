@@ -21,10 +21,13 @@ import {
   Button,
   Card,
   EmptyState,
-  LoadingSkeleton,
   Modal,
   PageHeader,
 } from '../../components/ui/UiPrimitives';
+import { ListSkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { AnimatedTabs } from '../../components/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 const PRIORITY_RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
@@ -36,7 +39,7 @@ export function TasksPage() {
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<'dueDate' | 'priority'>('dueDate');
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { initialLoading, isRefreshing, error, runLoad } = usePageLoading(true);
 
   const [completeTarget, setCompleteTarget] = useState<TaskItem | null>(null);
   const [completionNote, setCompletionNote] = useState('');
@@ -45,17 +48,17 @@ export function TasksPage() {
   const [selectedUserId, setSelectedUserId] = useState('');
 
   const loadTasks = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await tasksApi.list({
-        scope,
-        ...(statusFilter ? { status: statusFilter } : {}),
-      });
-      setTasks(data);
-    } finally {
-      setLoading(false);
-    }
-  }, [scope, statusFilter]);
+    await runLoad(
+      async () => {
+        const data = await tasksApi.list({
+          scope,
+          ...(statusFilter ? { status: statusFilter } : {}),
+        });
+        setTasks(data);
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load workflow tasks')
+    );
+  }, [scope, statusFilter, runLoad]);
 
   useEffect(() => {
     loadTasks();
@@ -145,27 +148,17 @@ export function TasksPage() {
       />
 
       <Card className="p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { key: 'mine', label: 'My Tasks' },
-              { key: 'team', label: 'Team Tasks' },
-              { key: 'all', label: 'All Tasks' },
-            ] as const
-          ).map((s) => (
-            <button
-              key={s.key}
-              onClick={() => setScope(s.key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                scope === s.key
-                  ? 'bg-accent text-white'
-                  : 'bg-elevated text-secondary hover:bg-hover hover:text-primary'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+        <AnimatedTabs
+          variant="pill"
+          layoutId="tasks-scope-tabs"
+          activeTab={scope}
+          onChange={setScope}
+          tabs={[
+            { key: 'mine', label: 'My Tasks' },
+            { key: 'team', label: 'Team Tasks' },
+            { key: 'all', label: 'All Tasks' },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -200,8 +193,15 @@ export function TasksPage() {
         </div>
       </Card>
 
-      {loading ? (
-        <LoadingSkeleton rows={5} />
+      {error && tasks.length === 0 ? (
+        <Card className="p-8 text-center">
+          <div className="text-sm font-medium text-primary">{error}</div>
+          <Button variant="outline" size="sm" className="mt-3" onClick={loadTasks}>
+            Retry
+          </Button>
+        </Card>
+      ) : initialLoading ? (
+        <ListSkeleton rows={5} />
       ) : displayedTasks.length === 0 ? (
         <EmptyState
           icon={<CheckSquare className="h-5 w-5" />}
@@ -209,7 +209,8 @@ export function TasksPage() {
           description="Tasks appear automatically when contract requests enter drafting workflows."
         />
       ) : (
-        <div className="space-y-2.5">
+        <LoadingOverlay loading={isRefreshing}>
+          <div className="space-y-2.5">
           {displayedTasks.map((t) => {
             return (
               <Card
@@ -287,7 +288,8 @@ export function TasksPage() {
               </Card>
             );
           })}
-        </div>
+          </div>
+        </LoadingOverlay>
       )}
 
       <Modal

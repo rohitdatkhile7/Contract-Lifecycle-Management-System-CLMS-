@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Plus,
   Search,
@@ -36,10 +37,14 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  LoadingSkeleton,
   PageHeader,
   PaginationBar,
 } from '../../components/ui/UiPrimitives';
+import { TableSkeleton } from '../../components/skeletons';
+import { LoadingOverlay } from '../../components/loaders';
+import { ExpandableSection, SlideIn } from '../../components/motion';
+import { dropdownVariants } from '../../design-system/motion';
+import { usePageLoading } from '../../hooks/usePageLoading';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { ContractFormModal } from './ContractFormModal';
 
@@ -75,8 +80,7 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
   const [searchParams, setSearchParams] = useSearchParams();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { initialLoading, isRefreshing, error, runLoad } = usePageLoading(true);
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
@@ -138,31 +142,28 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
   }, []);
 
   const loadContracts = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await contractsApi.list({
-        page,
-        limit: 15,
-        ...(q.trim() ? { q: q.trim() } : {}),
-        ...(departmentId ? { departmentId } : {}),
-        ...(contractTypeId ? { contractTypeId } : {}),
-        ...(status ? { status } : {}),
-        ...(expirationFrom ? { expirationFrom } : {}),
-        ...(expirationTo ? { expirationTo } : {}),
-        ...(includeArchived ? { includeArchived: 'true' } : {}),
-        sortBy,
-        sortOrder,
-      });
-      setContracts(res.data);
-      setMeta(res.meta);
-      setSelectedIds(new Set());
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load contracts'));
-    } finally {
-      setLoading(false);
-    }
-  }, [page, q, departmentId, contractTypeId, status, expirationFrom, expirationTo, includeArchived, sortBy, sortOrder]);
+    await runLoad(
+      async () => {
+        const res = await contractsApi.list({
+          page,
+          limit: 15,
+          ...(q.trim() ? { q: q.trim() } : {}),
+          ...(departmentId ? { departmentId } : {}),
+          ...(contractTypeId ? { contractTypeId } : {}),
+          ...(status ? { status } : {}),
+          ...(expirationFrom ? { expirationFrom } : {}),
+          ...(expirationTo ? { expirationTo } : {}),
+          ...(includeArchived ? { includeArchived: 'true' } : {}),
+          sortBy,
+          sortOrder,
+        });
+        setContracts(res.data);
+        setMeta(res.meta);
+        setSelectedIds(new Set());
+      },
+      (err) => getApiErrorMessage(err, 'Failed to load contracts')
+    );
+  }, [page, q, departmentId, contractTypeId, status, expirationFrom, expirationTo, includeArchived, sortBy, sortOrder, runLoad]);
 
   useEffect(() => {
     loadContracts();
@@ -314,33 +315,41 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
             <Button variant="outline" onClick={() => setColsOpen(!colsOpen)}>
               <Columns3 className="h-3.5 w-3.5" /> Columns
             </Button>
-            {colsOpen && (
-              <div className="absolute right-0 mt-2 w-52 rounded-xl border border-strong bg-surface p-3 shadow-2xl z-30">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2">
-                  Visible Columns
-                </div>
-                <div className="space-y-1.5">
-                  {ALL_COLUMNS.map((col) => (
-                    <label
-                      key={col.key}
-                      className="flex items-center gap-2 text-xs text-primary cursor-pointer hover:text-accent"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={visibleCols.has(col.key)}
-                        onChange={() => toggleCol(col.key)}
-                        className="accent-[var(--accent-primary)]"
-                      />
-                      {col.label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
+            <AnimatePresence>
+              {colsOpen && (
+                <motion.div
+                  variants={dropdownVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="absolute right-0 mt-2 w-52 rounded-xl border border-strong bg-surface p-3 shadow-2xl z-30"
+                >
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2">
+                    Visible Columns
+                  </div>
+                  <div className="space-y-1.5">
+                    {ALL_COLUMNS.map((col) => (
+                      <label
+                        key={col.key}
+                        className="flex items-center gap-2 text-xs text-primary cursor-pointer hover:text-accent"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={visibleCols.has(col.key)}
+                          onChange={() => toggleCol(col.key)}
+                          className="accent-[var(--accent-primary)]"
+                        />
+                        {col.label}
+                      </label>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
 
-        {filtersOpen && (
+        <ExpandableSection open={filtersOpen}>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-t border-subtle pt-3">
             <div>
               <label className="block text-[11px] font-medium text-secondary mb-1">Department</label>
@@ -426,37 +435,41 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
               </button>
             </div>
           </div>
-        )}
+        </ExpandableSection>
       </Card>
 
       {/* Bulk Selection Bar */}
-      {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 font-medium text-primary">
-            <span className="tabular-nums">{selectedIds.size}</span> contract
-            {selectedIds.size === 1 ? '' : 's'} selected
-          </div>
-          <div className="flex items-center gap-2">
-            <PermissionGate permission="contracts:archive">
-              {archivableSelection.length > 0 && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setBulkArchiveConfirm(true)}
-                >
-                  <Archive className="h-3.5 w-3.5" /> Archive ({archivableSelection.length})
+      <AnimatePresence>
+        {selectedIds.size > 0 && (
+          <SlideIn direction="down">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2 font-medium text-primary">
+                <span className="tabular-nums">{selectedIds.size}</span> contract
+                {selectedIds.size === 1 ? '' : 's'} selected
+              </div>
+              <div className="flex items-center gap-2">
+                <PermissionGate permission="contracts:archive">
+                  {archivableSelection.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setBulkArchiveConfirm(true)}
+                    >
+                      <Archive className="h-3.5 w-3.5" /> Archive ({archivableSelection.length})
+                    </Button>
+                  )}
+                </PermissionGate>
+                <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+                  <X className="h-3.5 w-3.5" /> Clear
                 </Button>
-              )}
-            </PermissionGate>
-            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
-              <X className="h-3.5 w-3.5" /> Clear
-            </Button>
-          </div>
-        </div>
-      )}
+              </div>
+            </div>
+          </SlideIn>
+        )}
+      </AnimatePresence>
 
       {/* Error / Loading / Empty / Data Table */}
-      {error ? (
+      {error && contracts.length === 0 ? (
         <Card className="p-8 text-center">
           <AlertCircle className="mx-auto h-7 w-7 text-danger mb-2" />
           <div className="text-sm font-medium text-primary">{error}</div>
@@ -464,8 +477,8 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
             Retry
           </Button>
         </Card>
-      ) : loading ? (
-        <LoadingSkeleton rows={6} />
+      ) : initialLoading ? (
+        <TableSkeleton rows={8} columns={6} />
       ) : contracts.length === 0 ? (
         <EmptyState
           icon={<FileText className="h-5 w-5" />}
@@ -480,7 +493,8 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
           }
         />
       ) : (
-        <Card className="overflow-hidden">
+        <LoadingOverlay loading={isRefreshing}>
+          <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="border-b border-subtle bg-elevated/60 text-[11px] font-medium uppercase tracking-wider text-muted">
@@ -641,6 +655,7 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
           </div>
           <PaginationBar meta={meta} onPageChange={setPage} />
         </Card>
+        </LoadingOverlay>
       )}
 
       <ContractFormModal
