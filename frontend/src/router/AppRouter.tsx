@@ -1,44 +1,134 @@
+import React, { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
-import {
-  ForgotPasswordPage,
-  LoginPage,
-  RegisterOrganizationPage,
-  ResetPasswordPage,
-} from '../features/auth/AuthPages';
-import { DashboardPage } from '../features/dashboard/DashboardPage';
-import { ContractsListPage } from '../features/contracts/ContractsListPage';
-import { ContractDetailPage } from '../features/contracts/ContractDetailPage';
-import {
-  CounterpartiesListPage,
-  CounterpartyDetailPage,
-} from '../features/counterparties/CounterpartiesPages';
-import { DepartmentsPage } from '../features/departments/DepartmentsPage';
-import { UserProfilePage, UsersAndRolesPage } from '../features/users/UsersRolesPages';
-import {
-  AuditLogsPage,
-  FutureModulePage,
-  NotificationsPage,
-  OrganizationSettingsPage,
-} from '../features/admin/AdminAndSystemPages';
-import { RequestDetailPage, RequestsListPage } from '../features/requests/RequestsPages';
-import { TasksPage } from '../features/tasks/TasksPage';
-import { ContractTypesConfigPage } from '../features/contract-types/ContractTypesConfigPage';
-import { FormBuilderPage, FormsListPage } from '../features/forms/FormBuilderPages';
-import { TemplateBuilderPage, TemplatesListPage } from '../features/templates/TemplatesPages';
-import { ClauseLibraryPage } from '../features/clauses/ClauseLibraryPage';
-import { DraftingWorkspacePage } from '../features/drafting/DraftingWorkspacePage';
-import { WorkflowBuilderPage, WorkflowsListPage } from '../features/workflows/WorkflowsPages';
+import { LoadingSkeleton } from '../components/ui/UiPrimitives';
+
+const LoginPage = lazy(() =>
+  import('../features/auth/AuthPages').then((m) => ({ default: m.LoginPage }))
+);
+const RegisterOrganizationPage = lazy(() =>
+  import('../features/auth/AuthPages').then((m) => ({ default: m.RegisterOrganizationPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('../features/auth/AuthPages').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('../features/auth/AuthPages').then((m) => ({ default: m.ResetPasswordPage }))
+);
+
+const DashboardPage = lazy(() =>
+  import('../features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const ContractsListPage = lazy(() =>
+  import('../features/contracts/ContractsListPage').then((m) => ({ default: m.ContractsListPage }))
+);
+const ContractDetailPage = lazy(() =>
+  import('../features/contracts/ContractDetailPage').then((m) => ({
+    default: m.ContractDetailPage,
+  }))
+);
+const CounterpartiesListPage = lazy(() =>
+  import('../features/counterparties/CounterpartiesPages').then((m) => ({
+    default: m.CounterpartiesListPage,
+  }))
+);
+const CounterpartyDetailPage = lazy(() =>
+  import('../features/counterparties/CounterpartiesPages').then((m) => ({
+    default: m.CounterpartyDetailPage,
+  }))
+);
+const DepartmentsPage = lazy(() =>
+  import('../features/departments/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage }))
+);
+const UsersAndRolesPage = lazy(() =>
+  import('../features/users/UsersRolesPages').then((m) => ({ default: m.UsersAndRolesPage }))
+);
+const UserProfilePage = lazy(() =>
+  import('../features/users/UsersRolesPages').then((m) => ({ default: m.UserProfilePage }))
+);
+const NotificationsPage = lazy(() =>
+  import('../features/admin/AdminAndSystemPages').then((m) => ({ default: m.NotificationsPage }))
+);
+const AuditLogsPage = lazy(() =>
+  import('../features/admin/AdminAndSystemPages').then((m) => ({ default: m.AuditLogsPage }))
+);
+const OrganizationSettingsPage = lazy(() =>
+  import('../features/admin/AdminAndSystemPages').then((m) => ({
+    default: m.OrganizationSettingsPage,
+  }))
+);
+const FutureModulePage = lazy(() =>
+  import('../features/admin/AdminAndSystemPages').then((m) => ({ default: m.FutureModulePage }))
+);
+const RequestsListPage = lazy(() =>
+  import('../features/requests/RequestsPages').then((m) => ({ default: m.RequestsListPage }))
+);
+const RequestDetailPage = lazy(() =>
+  import('../features/requests/RequestsPages').then((m) => ({ default: m.RequestDetailPage }))
+);
+const TasksPage = lazy(() =>
+  import('../features/tasks/TasksPage').then((m) => ({ default: m.TasksPage }))
+);
+const ContractTypesConfigPage = lazy(() =>
+  import('../features/contract-types/ContractTypesConfigPage').then((m) => ({
+    default: m.ContractTypesConfigPage,
+  }))
+);
+const FormsListPage = lazy(() =>
+  import('../features/forms/FormBuilderPages').then((m) => ({ default: m.FormsListPage }))
+);
+const FormBuilderPage = lazy(() =>
+  import('../features/forms/FormBuilderPages').then((m) => ({ default: m.FormBuilderPage }))
+);
+const TemplatesListPage = lazy(() =>
+  import('../features/templates/TemplatesPages').then((m) => ({ default: m.TemplatesListPage }))
+);
+const TemplateBuilderPage = lazy(() =>
+  import('../features/templates/TemplatesPages').then((m) => ({ default: m.TemplateBuilderPage }))
+);
+const ClauseLibraryPage = lazy(() =>
+  import('../features/clauses/ClauseLibraryPage').then((m) => ({ default: m.ClauseLibraryPage }))
+);
+const DraftingIndexPage = lazy(() =>
+  import('../features/drafting/DraftingWorkspacePage').then((m) => ({
+    default: m.DraftingIndexPage,
+  }))
+);
+const DraftingWorkspacePage = lazy(() =>
+  import('../features/drafting/DraftingWorkspacePage').then((m) => ({
+    default: m.DraftingWorkspacePage,
+  }))
+);
+const WorkflowsListPage = lazy(() =>
+  import('../features/workflows/WorkflowsPages').then((m) => ({ default: m.WorkflowsListPage }))
+);
+const WorkflowBuilderPage = lazy(() =>
+  import('../features/workflows/WorkflowsPages').then((m) => ({
+    default: m.WorkflowBuilderPage,
+  }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="p-2">
+      <LoadingSkeleton rows={6} />
+    </div>
+  );
+}
+
+function wrapLazy(node: React.ReactNode) {
+  return <Suspense fallback={<RouteFallback />}>{node}</Suspense>;
+}
 
 export function AppRouter() {
   return (
     <Routes>
       {/* Public Auth Routes */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterOrganizationPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/login" element={wrapLazy(<LoginPage />)} />
+      <Route path="/register" element={wrapLazy(<RegisterOrganizationPage />)} />
+      <Route path="/forgot-password" element={wrapLazy(<ForgotPasswordPage />)} />
+      <Route path="/reset-password" element={wrapLazy(<ResetPasswordPage />)} />
 
       {/* Protected Enterprise Workspace */}
       <Route
@@ -54,7 +144,7 @@ export function AppRouter() {
           path="dashboard"
           element={
             <ProtectedRoute permission="dashboard:read">
-              <DashboardPage />
+              {wrapLazy(<DashboardPage />)}
             </ProtectedRoute>
           }
         />
@@ -62,7 +152,7 @@ export function AppRouter() {
           path="contracts"
           element={
             <ProtectedRoute permission="contracts:read">
-              <ContractsListPage title="Contracts" />
+              {wrapLazy(<ContractsListPage title="All Contracts" />)}
             </ProtectedRoute>
           }
         />
@@ -70,7 +160,7 @@ export function AppRouter() {
           path="repository"
           element={
             <ProtectedRoute permission="contracts:read">
-              <ContractsListPage title="Contract Repository" />
+              {wrapLazy(<ContractsListPage title="Contract Repository" />)}
             </ProtectedRoute>
           }
         />
@@ -78,7 +168,7 @@ export function AppRouter() {
           path="contracts/:id"
           element={
             <ProtectedRoute permission="contracts:read">
-              <ContractDetailPage />
+              {wrapLazy(<ContractDetailPage />)}
             </ProtectedRoute>
           }
         />
@@ -86,7 +176,7 @@ export function AppRouter() {
           path="counterparties"
           element={
             <ProtectedRoute permission="counterparties:read">
-              <CounterpartiesListPage />
+              {wrapLazy(<CounterpartiesListPage />)}
             </ProtectedRoute>
           }
         />
@@ -94,7 +184,7 @@ export function AppRouter() {
           path="counterparties/:id"
           element={
             <ProtectedRoute permission="counterparties:read">
-              <CounterpartyDetailPage />
+              {wrapLazy(<CounterpartyDetailPage />)}
             </ProtectedRoute>
           }
         />
@@ -102,7 +192,7 @@ export function AppRouter() {
           path="departments"
           element={
             <ProtectedRoute permission="departments:read">
-              <DepartmentsPage />
+              {wrapLazy(<DepartmentsPage />)}
             </ProtectedRoute>
           }
         />
@@ -110,16 +200,16 @@ export function AppRouter() {
           path="users"
           element={
             <ProtectedRoute permission="users:read">
-              <UsersAndRolesPage />
+              {wrapLazy(<UsersAndRolesPage />)}
             </ProtectedRoute>
           }
         />
-        <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="notifications" element={wrapLazy(<NotificationsPage />)} />
         <Route
           path="audit-logs"
           element={
             <ProtectedRoute permission="audit:read">
-              <AuditLogsPage />
+              {wrapLazy(<AuditLogsPage />)}
             </ProtectedRoute>
           }
         />
@@ -127,18 +217,18 @@ export function AppRouter() {
           path="settings"
           element={
             <ProtectedRoute permission="organizations:read">
-              <OrganizationSettingsPage />
+              {wrapLazy(<OrganizationSettingsPage />)}
             </ProtectedRoute>
           }
         />
-        <Route path="profile" element={<UserProfilePage />} />
+        <Route path="profile" element={wrapLazy(<UserProfilePage />)} />
 
         {/* Phase 2 Modules */}
         <Route
           path="requests"
           element={
             <ProtectedRoute permission="requests:read">
-              <RequestsListPage />
+              {wrapLazy(<RequestsListPage />)}
             </ProtectedRoute>
           }
         />
@@ -146,7 +236,7 @@ export function AppRouter() {
           path="my-requests"
           element={
             <ProtectedRoute permission="requests:read">
-              <RequestsListPage mineOnly />
+              {wrapLazy(<RequestsListPage mineOnly />)}
             </ProtectedRoute>
           }
         />
@@ -154,7 +244,7 @@ export function AppRouter() {
           path="requests/:id"
           element={
             <ProtectedRoute permission="requests:read">
-              <RequestDetailPage />
+              {wrapLazy(<RequestDetailPage />)}
             </ProtectedRoute>
           }
         />
@@ -162,7 +252,7 @@ export function AppRouter() {
           path="tasks"
           element={
             <ProtectedRoute permission="tasks:read">
-              <TasksPage />
+              {wrapLazy(<TasksPage />)}
             </ProtectedRoute>
           }
         />
@@ -170,7 +260,7 @@ export function AppRouter() {
           path="contract-types"
           element={
             <ProtectedRoute permission="contracts:read">
-              <ContractTypesConfigPage />
+              {wrapLazy(<ContractTypesConfigPage />)}
             </ProtectedRoute>
           }
         />
@@ -178,7 +268,7 @@ export function AppRouter() {
           path="forms"
           element={
             <ProtectedRoute permission="forms:read">
-              <FormsListPage />
+              {wrapLazy(<FormsListPage />)}
             </ProtectedRoute>
           }
         />
@@ -186,7 +276,7 @@ export function AppRouter() {
           path="forms/:id/builder"
           element={
             <ProtectedRoute permission="forms:read">
-              <FormBuilderPage />
+              {wrapLazy(<FormBuilderPage />)}
             </ProtectedRoute>
           }
         />
@@ -194,7 +284,7 @@ export function AppRouter() {
           path="templates"
           element={
             <ProtectedRoute permission="templates:read">
-              <TemplatesListPage />
+              {wrapLazy(<TemplatesListPage />)}
             </ProtectedRoute>
           }
         />
@@ -202,7 +292,7 @@ export function AppRouter() {
           path="templates/:id/builder"
           element={
             <ProtectedRoute permission="templates:read">
-              <TemplateBuilderPage />
+              {wrapLazy(<TemplateBuilderPage />)}
             </ProtectedRoute>
           }
         />
@@ -210,7 +300,15 @@ export function AppRouter() {
           path="clauses"
           element={
             <ProtectedRoute permission="clauses:read">
-              <ClauseLibraryPage />
+              {wrapLazy(<ClauseLibraryPage />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="drafting"
+          element={
+            <ProtectedRoute permission="drafts:read">
+              {wrapLazy(<DraftingIndexPage />)}
             </ProtectedRoute>
           }
         />
@@ -218,7 +316,7 @@ export function AppRouter() {
           path="contracts/:id/draft"
           element={
             <ProtectedRoute permission="drafts:read">
-              <DraftingWorkspacePage />
+              {wrapLazy(<DraftingWorkspacePage />)}
             </ProtectedRoute>
           }
         />
@@ -226,7 +324,7 @@ export function AppRouter() {
           path="workflows"
           element={
             <ProtectedRoute permission="workflows:read">
-              <WorkflowsListPage />
+              {wrapLazy(<WorkflowsListPage />)}
             </ProtectedRoute>
           }
         />
@@ -234,13 +332,13 @@ export function AppRouter() {
           path="workflows/:id/builder"
           element={
             <ProtectedRoute permission="workflows:read">
-              <WorkflowBuilderPage />
+              {wrapLazy(<WorkflowBuilderPage />)}
             </ProtectedRoute>
           }
         />
         <Route
           path="reports"
-          element={
+          element={wrapLazy(
             <FutureModulePage
               title="Enterprise Analytics & Custom Reports"
               phase="Planned: Phase 6"
@@ -252,7 +350,7 @@ export function AppRouter() {
                 'CRM/ERP bi-directional reconciliation metrics',
               ]}
             />
-          }
+          )}
         />
       </Route>
 

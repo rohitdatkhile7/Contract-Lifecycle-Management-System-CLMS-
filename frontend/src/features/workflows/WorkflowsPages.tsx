@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ReactFlow,
   Background,
+  BackgroundVariant,
   Controls,
   MiniMap,
   addEdge,
@@ -26,6 +27,8 @@ import {
   RotateCw,
   XCircle,
   Trash2,
+  Eye,
+  LayoutGrid,
 } from 'lucide-react';
 import { departmentsApi, rolesApi, usersApi } from '../../api/domain.api';
 import { workflowsApi } from '../../api/phase2.api';
@@ -42,21 +45,48 @@ import {
 import { formatDateTime } from '../../utils/formatters';
 import { useAppDispatch } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
-import { Badge, Button, Card, LoadingSkeleton, Modal } from '../../components/ui/UiPrimitives';
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+} from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 const STEP_PALETTE: Array<{ type: WorkflowStepType; label: string; color: string }> = [
-  { type: 'START', label: 'Start', color: '#10b981' },
-  { type: 'INTAKE_VALIDATION', label: 'Intake Validation', color: '#0ea5e9' },
+  { type: 'START', label: 'Start', color: '#22c55e' },
+  { type: 'INTAKE_VALIDATION', label: 'Intake Validation', color: '#38bdf8' },
   { type: 'ASSIGN_OWNER', label: 'Assign Owner', color: '#6366f1' },
-  { type: 'DRAFTING_TASK', label: 'Drafting Task', color: '#8b5cf6' },
+  { type: 'DRAFTING_TASK', label: 'Drafting Task', color: '#9a5cf0' },
   { type: 'DATA_COLLECTION', label: 'Data Collection', color: '#f59e0b' },
-  { type: 'DOCUMENT_GENERATION', label: 'Document Generation', color: '#3b82f6' },
+  { type: 'DOCUMENT_GENERATION', label: 'Document Generation', color: '#38bdf8' },
   { type: 'MANUAL_REVIEW_PREP', label: 'Manual Review Prep', color: '#ec4899' },
   { type: 'CONDITIONAL_BRANCH', label: 'Conditional Branch', color: '#f97316' },
   { type: 'NOTIFICATION', label: 'Notification', color: '#14b8a6' },
-  { type: 'END', label: 'End', color: '#64748b' },
+  { type: 'END', label: 'End', color: '#71717a' },
 ];
+
+const colorForType = (stepType: WorkflowStepType) =>
+  STEP_PALETTE.find((s) => s.type === stepType)?.color || '#9a5cf0';
+
+function nodeStyleFor(stepType: WorkflowStepType, selected: boolean): React.CSSProperties {
+  const accent = colorForType(stepType);
+  return {
+    borderRadius: 10,
+    border: selected ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-strong)',
+    borderLeft: `4px solid ${accent}`,
+    background: 'var(--bg-elevated)',
+    color: 'var(--text-primary)',
+    padding: '10px 12px',
+    fontSize: 12,
+    fontWeight: 600,
+    width: 196,
+    boxShadow: selected ? '0 0 0 2px var(--accent-soft)' : 'none',
+    whiteSpace: 'pre-line',
+  };
+}
 
 export function WorkflowsListPage() {
   const dispatch = useAppDispatch();
@@ -124,39 +154,35 @@ export function WorkflowsListPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Workflow Automation
-          </h1>
-          <p className="text-sm text-slate-500">
-            Configure visual drafting workflows, conditional routing, and monitor active instances.
-          </p>
-        </div>
-        <PermissionGate permission="workflows:manage">
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> New Workflow
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title="Workflow Automation"
+        subtitle="Configure visual drafting workflows, conditional routing, and monitor active executions."
+        actions={
+          <PermissionGate permission="workflows:manage">
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" /> New Workflow
+            </Button>
+          </PermissionGate>
+        }
+      />
 
-      <div className="border-b border-slate-200 flex gap-6 text-sm font-medium">
+      <div className="border-b border-subtle flex gap-6 text-xs sm:text-sm font-medium">
         <button
           onClick={() => setTab('definitions')}
-          className={`pb-3 border-b-2 cursor-pointer ${
+          className={`pb-2.5 border-b-2 transition-colors cursor-pointer ${
             tab === 'definitions'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500'
+              ? 'border-accent text-primary'
+              : 'border-transparent text-secondary hover:text-primary'
           }`}
         >
           Workflow Definitions ({workflows.length})
         </button>
         <button
           onClick={() => setTab('instances')}
-          className={`pb-3 border-b-2 cursor-pointer ${
+          className={`pb-2.5 border-b-2 transition-colors cursor-pointer ${
             tab === 'instances'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500'
+              ? 'border-accent text-primary'
+              : 'border-transparent text-secondary hover:text-primary'
           }`}
         >
           Execution Instances ({instances.length})
@@ -168,40 +194,40 @@ export function WorkflowsListPage() {
           {workflows.map((wf) => {
             const published = wf.versions.find((v) => v.status === 'PUBLISHED');
             return (
-              <Card key={wf.id} className="p-5 flex flex-col justify-between">
+              <Card key={wf.id} hover className="p-5 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                         <GitBranch className="h-4.5 w-4.5" />
                       </div>
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-900">{wf.name}</h3>
-                        <span className="font-mono text-xs text-slate-400">{wf.code}</span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-semibold text-primary truncate">{wf.name}</h3>
+                        <span className="font-mono text-[11px] text-muted">{wf.code}</span>
                       </div>
                     </div>
                     <Badge
                       className={
                         published
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                          ? 'bg-success-soft text-success border-success/25'
+                          : 'bg-warning-soft text-warning border-warning/25'
                       }
                     >
                       {published ? `v${published.versionNumber} Published` : 'Draft'}
                     </Badge>
                   </div>
-                  <p className="mt-3 text-xs text-slate-600 line-clamp-2">
-                    {wf.description || 'No description'}
+                  <p className="mt-3 text-xs text-secondary line-clamp-2">
+                    {wf.description || 'No description provided.'}
                   </p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-                  <span>{wf.versions[0]?.steps.length || 0} steps</span>
+                <div className="mt-4 flex items-center justify-between border-t border-subtle pt-3 text-xs text-muted">
+                  <span className="tabular-nums">{wf.versions[0]?.steps.length || 0} steps</span>
                   <div className="flex items-center gap-2">
                     <PermissionGate permission="workflows:manage">
                       <button
                         onClick={() => handleDuplicate(wf.id)}
-                        className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                        className="text-secondary hover:text-primary cursor-pointer"
                         title="Duplicate"
                       >
                         <Copy className="h-3.5 w-3.5" />
@@ -209,7 +235,7 @@ export function WorkflowsListPage() {
                     </PermissionGate>
                     <Link
                       to={`/workflows/${wf.id}/builder`}
-                      className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
                     >
                       <Edit3 className="h-3.5 w-3.5" /> Visual Builder
                     </Link>
@@ -223,40 +249,54 @@ export function WorkflowsListPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 font-semibold uppercase text-slate-500">
+              <thead className="border-b border-subtle bg-elevated/60 text-[11px] font-medium uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="px-4 py-3">Workflow</th>
-                  <th className="px-4 py-3">Contract / Request</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Steps Executed</th>
-                  <th className="px-4 py-3">Started</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-4 py-2.5">Workflow</th>
+                  <th className="px-4 py-2.5">Contract / Request</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Steps Executed</th>
+                  <th className="px-4 py-2.5">Started</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-subtle">
                 {instances.map((inst) => (
-                  <tr key={inst.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                  <tr key={inst.id} className="hover:bg-hover/60 transition-colors">
+                    <td className="px-4 py-2.5 font-medium text-primary">
                       {inst.workflowVersion.workflow.name} (v{inst.workflowVersion.versionNumber})
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       {inst.contract ? (
                         <Link
                           to={`/contracts/${inst.contract.id}`}
-                          className="font-mono text-indigo-600 hover:underline"
+                          className="font-mono text-accent hover:underline"
                         >
                           {inst.contract.contractNumber} — {inst.contract.title}
                         </Link>
                       ) : (
-                        '—'
+                        <span className="text-muted">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      <Badge>{inst.status}</Badge>
+                    <td className="px-4 py-2.5">
+                      <Badge
+                        className={
+                          inst.status === 'COMPLETED'
+                            ? 'bg-success-soft text-success border-success/25'
+                            : inst.status === 'FAILED'
+                              ? 'bg-danger-soft text-danger border-danger/25'
+                              : 'bg-info-soft text-info border-info/25'
+                        }
+                      >
+                        {inst.status}
+                      </Badge>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{inst.stepInstances.length}</td>
-                    <td className="px-4 py-3 text-slate-500">{formatDateTime(inst.startedAt)}</td>
-                    <td className="px-4 py-3 text-right space-x-1">
+                    <td className="px-4 py-2.5 text-secondary tabular-nums">
+                      {inst.stepInstances.length}
+                    </td>
+                    <td className="px-4 py-2.5 text-secondary tabular-nums">
+                      {formatDateTime(inst.startedAt)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right space-x-1">
                       <PermissionGate permission="workflows:execute">
                         {inst.status === 'FAILED' && (
                           <Button size="sm" variant="outline" onClick={() => handleRetry(inst.id)}>
@@ -269,7 +309,7 @@ export function WorkflowsListPage() {
                             variant="ghost"
                             onClick={() => handleCancelInstance(inst.id)}
                           >
-                            <XCircle className="h-3.5 w-3.5 text-rose-600" />
+                            <XCircle className="h-3.5 w-3.5 text-danger" />
                           </Button>
                         )}
                       </PermissionGate>
@@ -282,36 +322,41 @@ export function WorkflowsListPage() {
         </Card>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Workflow" maxWidth="max-w-md">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create Workflow"
+        maxWidth="max-w-md"
+      >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-secondary mb-1.5">
               Workflow Name *
             </label>
             <input
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Code *</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Code *</label>
             <input
               required
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
               placeholder="PROCUREMENT_DRAFT_WF"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              className="w-full rounded-lg border px-3 py-2 text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Description</label>
             <textarea
               rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -337,71 +382,82 @@ export function WorkflowBuilderPage() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
 
-  const loadWorkflow = useCallback(async (preferredVersionId?: string) => {
-    if (!id) return;
-    const [wf, u, r, d] = await Promise.all([
-      workflowsApi.getById(id),
-      usersApi.list({ limit: 100 }).catch(() => ({ data: [] })),
-      rolesApi.listRoles().catch(() => []),
-      departmentsApi.list().catch(() => []),
-    ]);
-    setWorkflow(wf);
-    setUsers(u.data);
-    setRoles(r);
-    setDepartments(d);
+  const loadWorkflow = useCallback(
+    async (preferredVersionId?: string) => {
+      if (!id) return;
+      const [wf, u, r, d] = await Promise.all([
+        workflowsApi.getById(id),
+        usersApi.list({ limit: 100 }).catch(() => ({ data: [] })),
+        rolesApi.listRoles().catch(() => []),
+        departmentsApi.list().catch(() => []),
+      ]);
+      setWorkflow(wf);
+      setUsers(u.data);
+      setRoles(r);
+      setDepartments(d);
 
-    const ver =
-      (preferredVersionId ? wf.versions.find((v) => v.id === preferredVersionId) : null) ||
-      wf.versions.find((v) => v.status === 'DRAFT') ||
-      wf.versions[0];
+      const ver =
+        (preferredVersionId ? wf.versions.find((v) => v.id === preferredVersionId) : null) ||
+        wf.versions.find((v) => v.status === 'DRAFT') ||
+        wf.versions[0];
 
-    if (ver) {
-      setActiveVersionId(ver.id);
-      const rfNodes: Node[] = ver.steps.map((s) => ({
-        id: s.stepKey,
-        position: { x: s.positionX, y: s.positionY },
-        data: {
-          label: `${s.name}\n[${s.stepType}]`,
-          step: s,
-        },
-        style: {
-          borderRadius: 10,
-          border: '1.5px solid #cbd5e1',
-          background: '#ffffff',
-          padding: 10,
-          fontSize: 12,
-          fontWeight: 600,
-          width: 185,
-        },
-      }));
+      if (ver) {
+        setActiveVersionId(ver.id);
+        const rfNodes: Node[] = ver.steps.map((s) => ({
+          id: s.stepKey,
+          position: { x: s.positionX, y: s.positionY },
+          data: {
+            label: `${s.name}\n[${s.stepType}]`,
+            step: s,
+          },
+          style: nodeStyleFor(s.stepType, false),
+        }));
 
-      const rfEdges: Edge[] = ver.transitions.map((t, idx) => ({
-        id: t.id || `edge-${idx}`,
-        source: t.sourceStep?.stepKey || t.sourceStepKey || '',
-        target: t.targetStep?.stepKey || t.targetStepKey || '',
-        label: t.label || '',
-        markerEnd: { type: MarkerType.ArrowClosed },
-        data: {
-          conditionRule: t.conditions?.[0]?.ruleJson || t.conditionRule || null,
-          priority: t.priority,
-        },
-      }));
+        const rfEdges: Edge[] = ver.transitions.map((t, idx) => ({
+          id: t.id || `edge-${idx}`,
+          source: t.sourceStep?.stepKey || t.sourceStepKey || '',
+          target: t.targetStep?.stepKey || t.targetStepKey || '',
+          label: t.label || '',
+          style: { stroke: 'var(--text-secondary)', strokeWidth: 1.5 },
+          labelStyle: { fill: 'var(--text-primary)', fontSize: 11, fontWeight: 500 },
+          labelBgStyle: { fill: 'var(--bg-surface)', fillOpacity: 0.9 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#9a5cf0' },
+          data: {
+            conditionRule: t.conditions?.[0]?.ruleJson || t.conditionRule || null,
+            priority: t.priority,
+          },
+        }));
 
-      setNodes(rfNodes);
-      setEdges(rfEdges);
-      setValidationErrors([]);
-    }
-  }, [id, setNodes, setEdges]);
+        setNodes(rfNodes);
+        setEdges(rfEdges);
+        setValidationErrors([]);
+      }
+    },
+    [id, setNodes, setEdges]
+  );
 
   useEffect(() => {
     loadWorkflow();
   }, [loadWorkflow]);
+
+  useEffect(() => {
+    setNodes((nds) =>
+      nds.map((n) => {
+        const s = (n.data as any)?.step;
+        return {
+          ...n,
+          style: nodeStyleFor(s?.stepType || 'DRAFTING_TASK', n.id === selectedNodeId),
+        };
+      })
+    );
+  }, [selectedNodeId, setNodes]);
 
   const activeVersion = workflow?.versions.find((v) => v.id === activeVersionId);
   const isDraft = activeVersion?.status === 'DRAFT';
@@ -414,7 +470,10 @@ export function WorkflowBuilderPage() {
           {
             ...params,
             label: 'Next',
-            markerEnd: { type: MarkerType.ArrowClosed },
+            style: { stroke: 'var(--text-secondary)', strokeWidth: 1.5 },
+            labelStyle: { fill: 'var(--text-primary)', fontSize: 11, fontWeight: 500 },
+            labelBgStyle: { fill: 'var(--bg-surface)', fillOpacity: 0.9 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#9a5cf0' },
             data: { conditionRule: null, priority: eds.length },
           },
           eds
@@ -436,8 +495,8 @@ export function WorkflowBuilderPage() {
       assignmentConfig: {},
       dueDays: stepType === 'DRAFTING_TASK' ? 5 : null,
       config: {},
-      positionX: 180 + (nodes.length % 4) * 120,
-      positionY: 120 + (nodes.length % 3) * 90,
+      positionX: 140 + (nodes.length % 4) * 230,
+      positionY: 90 + Math.floor(nodes.length / 4) * 140,
       displayOrder: nodes.length,
     };
     setNodes((nds) => [
@@ -446,19 +505,43 @@ export function WorkflowBuilderPage() {
         id: key,
         position: { x: newStep.positionX, y: newStep.positionY },
         data: { label: `${label}\n[${stepType}]`, step: newStep },
-        style: {
-          borderRadius: 10,
-          border: '1.5px solid #cbd5e1',
-          background: '#ffffff',
-          padding: 10,
-          fontSize: 12,
-          fontWeight: 600,
-          width: 185,
-        },
+        style: nodeStyleFor(stepType, true),
       },
     ]);
     setSelectedNodeId(key);
     setSelectedEdgeId(null);
+  };
+
+  const duplicateSelectedNode = () => {
+    if (!isDraft || !selectedNodeId) return;
+    const src = nodes.find((n) => n.id === selectedNodeId);
+    if (!src) return;
+    const s = (src.data as any).step;
+    const key = `${s.stepType.toLowerCase()}_${Date.now().toString().slice(-4)}`;
+    const cloned = { ...s, stepKey: key, name: `${s.name} (Copy)` };
+    setNodes((nds) => [
+      ...nds,
+      {
+        id: key,
+        position: { x: src.position.x + 40, y: src.position.y + 80 },
+        data: { label: `${cloned.name}\n[${cloned.stepType}]`, step: cloned },
+        style: nodeStyleFor(cloned.stepType, true),
+      },
+    ]);
+    setSelectedNodeId(key);
+  };
+
+  const autoLayout = () => {
+    if (!isDraft) return;
+    setNodes((nds) =>
+      nds.map((n, idx) => ({
+        ...n,
+        position: {
+          x: 80 + (idx % 3) * 260,
+          y: 80 + Math.floor(idx / 3) * 140,
+        },
+      }))
+    );
   };
 
   const buildGraphPayload = () => ({
@@ -519,7 +602,9 @@ export function WorkflowBuilderPage() {
     try {
       await workflowsApi.updateDraft(workflow.id, activeVersion.id, buildGraphPayload());
       await workflowsApi.publish(workflow.id, activeVersion.id);
-      dispatch(pushToast({ type: 'success', title: `Workflow v${activeVersion.versionNumber} published` }));
+      dispatch(
+        pushToast({ type: 'success', title: `Workflow v${activeVersion.versionNumber} published` })
+      );
       await loadWorkflow(activeVersion.id);
     } catch (err: any) {
       const errs = err?.response?.data?.error?.details;
@@ -561,18 +646,24 @@ export function WorkflowBuilderPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-3.5">
         <div>
           <Link
             to="/workflows"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 mb-1"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-secondary hover:text-primary mb-1"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Workflows
           </Link>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold text-slate-900">{workflow.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-lg font-semibold text-primary">{workflow.name}</h1>
             {activeVersion && (
-              <Badge>
+              <Badge
+                className={
+                  activeVersion.status === 'PUBLISHED'
+                    ? 'bg-success-soft text-success border-success/25'
+                    : 'bg-warning-soft text-warning border-warning/25'
+                }
+              >
                 v{activeVersion.versionNumber} · {activeVersion.status}
               </Badge>
             )}
@@ -583,7 +674,7 @@ export function WorkflowBuilderPage() {
           <select
             value={activeVersionId}
             onChange={(e) => loadWorkflow(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
           >
             {workflow.versions.map((v) => (
               <option key={v.id} value={v.id}>
@@ -592,25 +683,35 @@ export function WorkflowBuilderPage() {
             ))}
           </select>
 
+          <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
+            <Eye className="h-3.5 w-3.5" /> Preview
+          </Button>
+
+          {isDraft && (
+            <Button variant="outline" size="sm" onClick={autoLayout}>
+              <LayoutGrid className="h-3.5 w-3.5" /> Auto-Layout
+            </Button>
+          )}
+
           {!isDraft ? (
             <PermissionGate permission="workflows:manage">
-              <Button onClick={handleCloneDraft}>
-                <CopyPlus className="h-4 w-4" /> New Draft Version
+              <Button size="sm" onClick={handleCloneDraft}>
+                <CopyPlus className="h-3.5 w-3.5" /> New Draft Version
               </Button>
             </PermissionGate>
           ) : (
             <>
-              <Button variant="outline" onClick={handleValidate}>
-                Validate Graph
+              <Button size="sm" variant="outline" onClick={handleValidate}>
+                Validate
               </Button>
               <PermissionGate permission="workflows:manage">
-                <Button variant="outline" loading={saving} onClick={handleSaveDraft}>
+                <Button size="sm" variant="outline" loading={saving} onClick={handleSaveDraft}>
                   Save Draft
                 </Button>
               </PermissionGate>
               <PermissionGate permission="workflows:publish">
-                <Button onClick={handlePublish}>
-                  <CheckCircle2 className="h-4 w-4" /> Publish
+                <Button size="sm" onClick={handlePublish}>
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Publish
                 </Button>
               </PermissionGate>
             </>
@@ -619,9 +720,9 @@ export function WorkflowBuilderPage() {
       </div>
 
       {validationErrors.length > 0 && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-1">
+        <div className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-xs text-danger space-y-1">
           <div className="font-semibold flex items-center gap-1.5">
-            <AlertCircle className="h-4 w-4" /> Workflow Validation Issues:
+            <AlertCircle className="h-4 w-4" /> Workflow Validation Issues
           </div>
           <ul className="list-disc list-inside">
             {validationErrors.map((err, i) => (
@@ -632,26 +733,26 @@ export function WorkflowBuilderPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Step Palette */}
+        {/* Left: Node Palette */}
         <Card className="lg:col-span-2 p-3 h-fit space-y-1.5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-            Step Palette
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2">
+            Node Library
           </div>
           {STEP_PALETTE.map((st) => (
             <button
               key={st.type}
               disabled={!isDraft}
               onClick={() => addNode(st.type, st.label)}
-              className="w-full text-left rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+              className="w-full text-left rounded-lg border border-subtle bg-elevated/40 px-2.5 py-1.5 text-xs font-medium text-primary hover:border-accent/50 hover:bg-hover disabled:opacity-45 flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: st.color }} />
+              <span className="h-2 w-2 rounded-full shrink-0" style={{ background: st.color }} />
               <span className="truncate">{st.label}</span>
             </button>
           ))}
         </Card>
 
-        {/* Visual Canvas */}
-        <Card className="lg:col-span-7 h-[560px] overflow-hidden">
+        {/* Center: Visual Canvas */}
+        <Card className="lg:col-span-7 h-[580px] overflow-hidden bg-app">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -668,54 +769,73 @@ export function WorkflowBuilderPage() {
             }}
             fitView
           >
-            <Background />
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={18}
+              size={1}
+              color="var(--border-strong)"
+            />
             <Controls />
-            <MiniMap />
+            <MiniMap
+              nodeColor="var(--bg-elevated)"
+              maskColor="rgba(18, 18, 18, 0.55)"
+              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+            />
           </ReactFlow>
         </Card>
 
-        {/* Property Inspector */}
+        {/* Right: Property Inspector */}
         <Card className="lg:col-span-3 p-4 h-fit space-y-3 text-xs">
-          <div className="font-semibold uppercase tracking-wider text-slate-500">
-            Properties
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
+            Node & Branch Config
           </div>
 
           {selectedStep ? (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Badge>{selectedStep.stepType}</Badge>
+              <div className="flex items-center justify-between gap-2">
+                <Badge className="bg-accent-soft text-accent border-accent/25">
+                  {selectedStep.stepType}
+                </Badge>
                 {isDraft && (
-                  <button
-                    onClick={() => {
-                      setNodes((nds) => nds.filter((n) => n.id !== selectedNodeId));
-                      setEdges((eds) =>
-                        eds.filter(
-                          (e) => e.source !== selectedNodeId && e.target !== selectedNodeId
-                        )
-                      );
-                      setSelectedNodeId(null);
-                    }}
-                    className="text-rose-600 hover:text-rose-800 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={duplicateSelectedNode}
+                      title="Duplicate node"
+                      className="text-secondary hover:text-primary cursor-pointer"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setNodes((nds) => nds.filter((n) => n.id !== selectedNodeId));
+                        setEdges((eds) =>
+                          eds.filter(
+                            (e) => e.source !== selectedNodeId && e.target !== selectedNodeId
+                          )
+                        );
+                        setSelectedNodeId(null);
+                      }}
+                      title="Delete node"
+                      className="text-danger hover:opacity-80 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Step Name</label>
+                <label className="block font-medium text-secondary mb-1">Step Name</label>
                 <input
                   disabled={!isDraft}
                   value={selectedStep.name}
                   onChange={(e) => updateSelectedStep({ name: e.target.value })}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  className="w-full rounded-md border px-2.5 py-1.5"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Assignment Method
-                </label>
+                <label className="block font-medium text-secondary mb-1">Assignment Method</label>
                 <select
                   disabled={!isDraft}
                   value={selectedStep.assignmentType}
@@ -724,7 +844,7 @@ export function WorkflowBuilderPage() {
                       assignmentType: e.target.value as WorkflowAssignmentType,
                     })
                   }
-                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                  className="w-full rounded-md border px-2 py-1.5"
                 >
                   <option value="CONTRACT_OWNER">Contract Owner</option>
                   <option value="REQUESTER">Requester</option>
@@ -736,14 +856,14 @@ export function WorkflowBuilderPage() {
 
               {selectedStep.assignmentType === 'SPECIFIC_USER' && (
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target User</label>
+                  <label className="block font-medium text-secondary mb-1">Target User</label>
                   <select
                     disabled={!isDraft}
                     value={selectedStep.assignmentConfig?.userId || ''}
                     onChange={(e) =>
                       updateSelectedStep({ assignmentConfig: { userId: e.target.value } })
                     }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                    className="w-full rounded-md border px-2 py-1.5"
                   >
                     <option value="">Select user...</option>
                     {users.map((u) => (
@@ -757,14 +877,14 @@ export function WorkflowBuilderPage() {
 
               {selectedStep.assignmentType === 'ROLE' && (
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target Role</label>
+                  <label className="block font-medium text-secondary mb-1">Target Role</label>
                   <select
                     disabled={!isDraft}
                     value={selectedStep.assignmentConfig?.roleId || ''}
                     onChange={(e) =>
                       updateSelectedStep({ assignmentConfig: { roleId: e.target.value } })
                     }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                    className="w-full rounded-md border px-2 py-1.5"
                   >
                     <option value="">Select role...</option>
                     {roles.map((r) => (
@@ -778,7 +898,7 @@ export function WorkflowBuilderPage() {
 
               {selectedStep.assignmentType === 'DEPARTMENT' && (
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-medium text-secondary mb-1">
                     Target Department
                   </label>
                   <select
@@ -787,7 +907,7 @@ export function WorkflowBuilderPage() {
                     onChange={(e) =>
                       updateSelectedStep({ assignmentConfig: { departmentId: e.target.value } })
                     }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                    className="w-full rounded-md border px-2 py-1.5"
                   >
                     <option value="">Select department...</option>
                     {departments.map((d) => (
@@ -800,7 +920,7 @@ export function WorkflowBuilderPage() {
               )}
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Due Days</label>
+                <label className="block font-medium text-secondary mb-1">Due Days</label>
                 <input
                   type="number"
                   disabled={!isDraft}
@@ -810,12 +930,12 @@ export function WorkflowBuilderPage() {
                       dueDays: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  className="w-full rounded-md border px-2.5 py-1.5 tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-medium text-secondary mb-1">
                   Task Instructions
                 </label>
                 <textarea
@@ -823,28 +943,28 @@ export function WorkflowBuilderPage() {
                   disabled={!isDraft}
                   value={selectedStep.instructions || ''}
                   onChange={(e) => updateSelectedStep({ instructions: e.target.value })}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  className="w-full rounded-md border px-2.5 py-1.5"
                 />
               </div>
             </div>
           ) : selectedEdge ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-800">Transition / Branch</span>
+                <span className="font-medium text-primary">Transition / Branch</span>
                 {isDraft && (
                   <button
                     onClick={() => {
                       setEdges((eds) => eds.filter((e) => e.id !== selectedEdgeId));
                       setSelectedEdgeId(null);
                     }}
-                    className="text-rose-600 cursor-pointer"
+                    className="text-danger cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Branch Label</label>
+                <label className="block font-medium text-secondary mb-1">Branch Label</label>
                 <input
                   disabled={!isDraft}
                   value={typeof selectedEdge.label === 'string' ? selectedEdge.label : ''}
@@ -855,11 +975,11 @@ export function WorkflowBuilderPage() {
                       )
                     )
                   }
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  className="w-full rounded-md border px-2.5 py-1.5"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-medium text-secondary mb-1">
                   Branch Condition (IF field op value)
                 </label>
                 <div className="grid grid-cols-3 gap-1">
@@ -889,7 +1009,7 @@ export function WorkflowBuilderPage() {
                         )
                       )
                     }
-                    className="rounded border border-slate-300 px-1.5 py-1 font-mono"
+                    className="rounded-md border px-1.5 py-1 font-mono"
                   />
                   <select
                     disabled={!isDraft}
@@ -913,7 +1033,7 @@ export function WorkflowBuilderPage() {
                         )
                       )
                     }
-                    className="rounded border border-slate-300 bg-white px-1 py-1"
+                    className="rounded-md border px-1 py-1"
                   >
                     <option value="eq">=</option>
                     <option value="neq">!=</option>
@@ -944,18 +1064,51 @@ export function WorkflowBuilderPage() {
                         )
                       )
                     }
-                    className="rounded border border-slate-300 px-1.5 py-1"
+                    className="rounded-md border px-1.5 py-1"
                   />
                 </div>
               </div>
             </div>
           ) : (
-            <p className="text-slate-500">
-              Click any node or edge on the canvas to configure assignments, due days, or conditional transitions.
+            <p className="text-secondary leading-relaxed">
+              Click any node or transition edge on the canvas to edit assignments, due days, or
+              branching logic.
             </p>
           )}
         </Card>
       </div>
+
+      {/* Workflow Execution Flow Preview Modal */}
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={`Workflow Execution Preview — ${workflow.name}`}
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="text-secondary">
+            {nodes.length} step(s) · {edges.length} transition(s)
+          </div>
+          <div className="space-y-2">
+            {nodes.map((n, i) => {
+              const s = (n.data as any).step;
+              return (
+                <div
+                  key={n.id}
+                  className="flex items-center justify-between rounded-lg border border-subtle bg-elevated/40 px-3 py-2"
+                >
+                  <div>
+                    <span className="font-mono text-muted mr-2">{i + 1}.</span>
+                    <span className="font-medium text-primary">{s.name}</span>
+                    <span className="ml-2 text-muted">[{s.stepType}]</span>
+                  </div>
+                  <Badge>{s.assignmentType}</Badge>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

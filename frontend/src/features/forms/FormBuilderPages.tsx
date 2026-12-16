@@ -17,7 +17,14 @@ import { getApiErrorMessage } from '../../api/axiosClient';
 import { FormFieldType, RequestForm, RequestFormField } from '../../types';
 import { useAppDispatch } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
-import { Badge, Button, Card, LoadingSkeleton, Modal } from '../../components/ui/UiPrimitives';
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+} from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 import { DynamicFormRenderer } from '../../components/forms/DynamicFormRenderer';
 
@@ -92,57 +99,57 @@ export function FormsListPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Dynamic Request Forms</h1>
-          <p className="text-sm text-slate-500">
-            Configure intake schemas, conditional visibility rules, and versioned form releases.
-          </p>
-        </div>
-        <PermissionGate permission="forms:manage">
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> New Request Form
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title="Dynamic Request Forms"
+        subtitle="Configure intake schemas, conditional visibility rules, and versioned form releases."
+        actions={
+          <PermissionGate permission="forms:manage">
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" /> New Request Form
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {forms.map((f) => {
           const latest = f.versions[0];
           const published = f.versions.find((v) => v.status === 'PUBLISHED');
           return (
-            <Card key={f.id} className="p-5 flex flex-col justify-between">
+            <Card key={f.id} hover className="p-5 flex flex-col justify-between">
               <div>
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                       <ClipboardList className="h-4.5 w-4.5" />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900">{f.name}</h3>
-                      <span className="font-mono text-xs text-slate-400">{f.code}</span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-primary truncate">{f.name}</h3>
+                      <span className="font-mono text-[11px] text-muted">{f.code}</span>
                     </div>
                   </div>
                   <Badge
                     className={
                       published
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                        ? 'bg-success-soft text-success border-success/25'
+                        : 'bg-warning-soft text-warning border-warning/25'
                     }
                   >
                     {published ? `v${published.versionNumber} Published` : 'Draft Only'}
                   </Badge>
                 </div>
-                <p className="mt-3 text-xs text-slate-600 line-clamp-2">
-                  {f.description || 'No description'}
+                <p className="mt-3 text-xs text-secondary line-clamp-2">
+                  {f.description || 'No description provided.'}
                 </p>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-                <span>{latest?.fields.length || 0} fields · {f.versions.length} version(s)</span>
+              <div className="mt-4 flex items-center justify-between border-t border-subtle pt-3 text-xs text-muted">
+                <span className="tabular-nums">
+                  {latest?.fields.length || 0} fields · {f.versions.length} version(s)
+                </span>
                 <Link
                   to={`/forms/${f.id}/builder`}
-                  className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+                  className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
                 >
                   <Edit3 className="h-3.5 w-3.5" /> Open Builder
                 </Link>
@@ -152,34 +159,39 @@ export function FormsListPage() {
         })}
       </div>
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Intake Form" maxWidth="max-w-md">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create Intake Form"
+        maxWidth="max-w-md"
+      >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Form Name *</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Form Name *</label>
             <input
               required
               value={newForm.name}
               onChange={(e) => setNewForm({ ...newForm, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Code *</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Code *</label>
             <input
               required
               value={newForm.code}
               onChange={(e) => setNewForm({ ...newForm, code: e.target.value.toUpperCase() })}
               placeholder="VENDOR_INTAKE_FORM"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              className="w-full rounded-lg border px-3 py-2 text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Description</label>
             <textarea
               rows={2}
               value={newForm.description}
               onChange={(e) => setNewForm({ ...newForm, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -312,17 +324,21 @@ export function FormBuilderPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-3.5">
         <div>
           <Link
             to="/forms"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 mb-1"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-secondary hover:text-primary mb-1"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Forms
           </Link>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold text-slate-900">{form.name}</h1>
-            {activeVersion && <Badge>v{activeVersion.versionNumber} · {activeVersion.status}</Badge>}
+            <h1 className="text-lg font-semibold text-primary">{form.name}</h1>
+            {activeVersion && (
+              <Badge>
+                v{activeVersion.versionNumber} · {activeVersion.status}
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -330,7 +346,7 @@ export function FormBuilderPage() {
           <select
             value={activeVersionId}
             onChange={(e) => loadForm(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
           >
             {form.versions.map((v) => (
               <option key={v.id} value={v.id}>
@@ -339,26 +355,26 @@ export function FormBuilderPage() {
             ))}
           </select>
 
-          <Button variant="outline" onClick={() => setPreviewOpen(true)}>
-            <Eye className="h-4 w-4" /> Preview
+          <Button size="sm" variant="outline" onClick={() => setPreviewOpen(true)}>
+            <Eye className="h-3.5 w-3.5" /> Preview
           </Button>
 
           {!isDraft ? (
             <PermissionGate permission="forms:manage">
-              <Button onClick={handleCloneDraft}>
-                <CopyPlus className="h-4 w-4" /> New Draft Version
+              <Button size="sm" onClick={handleCloneDraft}>
+                <CopyPlus className="h-3.5 w-3.5" /> New Draft Version
               </Button>
             </PermissionGate>
           ) : (
             <>
               <PermissionGate permission="forms:manage">
-                <Button variant="outline" loading={saving} onClick={handleSave}>
+                <Button size="sm" variant="outline" loading={saving} onClick={handleSave}>
                   Save Draft
                 </Button>
               </PermissionGate>
               <PermissionGate permission="forms:publish">
-                <Button onClick={handlePublish}>
-                  <CheckCircle2 className="h-4 w-4" /> Publish Form
+                <Button size="sm" onClick={handlePublish}>
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Publish Form
                 </Button>
               </PermissionGate>
             </>
@@ -367,9 +383,8 @@ export function FormBuilderPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Field Palette */}
         <Card className="lg:col-span-3 p-4 h-fit">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+          <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted mb-3">
             Field Palette
           </h2>
           <div className="grid grid-cols-1 gap-1.5">
@@ -379,22 +394,21 @@ export function FormBuilderPage() {
                 type="button"
                 disabled={!isDraft}
                 onClick={() => addField(item.type, item.label)}
-                className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40 disabled:opacity-50 cursor-pointer"
+                className="flex items-center justify-between rounded-lg border border-subtle bg-elevated/40 px-3 py-1.5 text-xs font-medium text-primary hover:border-accent/50 hover:bg-hover disabled:opacity-45 cursor-pointer transition-colors"
               >
                 <span>{item.label}</span>
-                <Plus className="h-3.5 w-3.5 text-indigo-600" />
+                <Plus className="h-3.5 w-3.5 text-accent" />
               </button>
             ))}
           </div>
         </Card>
 
-        {/* Form Canvas */}
         <Card className="lg:col-span-5 p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
             Form Canvas ({fields.length} Fields)
           </h2>
           {fields.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-strong p-8 text-center text-xs text-secondary">
               Click fields from the palette to add them to this intake form.
             </div>
           ) : (
@@ -403,18 +417,18 @@ export function FormBuilderPage() {
                 <div
                   key={`${f.fieldKey}-${idx}`}
                   onClick={() => setSelectedIdx(idx)}
-                  className={`rounded-lg border p-3 transition-colors cursor-pointer ${
+                  className={`rounded-xl border p-3 transition-colors cursor-pointer ${
                     selectedIdx === idx
-                      ? 'border-indigo-500 bg-indigo-50/40'
-                      : 'border-slate-200 hover:border-slate-300'
+                      ? 'border-accent/60 bg-accent-soft/20'
+                      : 'border-subtle bg-elevated/30 hover:border-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-semibold text-slate-900">
-                        {f.label} {f.isRequired && <span className="text-rose-600">*</span>}
+                      <div className="text-sm font-medium text-primary">
+                        {f.label} {f.isRequired && <span className="text-danger">*</span>}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-[11px] text-muted">
                         {f.fieldKey} · {f.fieldType}
                         {f.visibilityRule ? ' · Conditional' : ''}
                       </div>
@@ -424,21 +438,21 @@ export function FormBuilderPage() {
                         <button
                           type="button"
                           onClick={() => moveField(idx, -1)}
-                          className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          className="p-1 text-muted hover:text-primary cursor-pointer"
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => moveField(idx, 1)}
-                          className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          className="p-1 text-muted hover:text-primary cursor-pointer"
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => removeField(idx)}
-                          className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+                          className="p-1 text-danger hover:opacity-80 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -451,26 +465,25 @@ export function FormBuilderPage() {
           )}
         </Card>
 
-        {/* Field Properties & Conditional Visibility */}
         <Card className="lg:col-span-4 p-5 h-fit space-y-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
             Field Properties
           </h2>
           {!selectedField ? (
-            <p className="text-xs text-slate-500">Select a field on the canvas to configure it.</p>
+            <p className="text-xs text-secondary">Select a field on the canvas to configure it.</p>
           ) : (
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Label</label>
+                <label className="block font-medium text-secondary mb-1">Label</label>
                 <input
                   disabled={!isDraft}
                   value={selectedField.label}
                   onChange={(e) => updateSelected({ label: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  className="w-full rounded-lg border px-2.5 py-1.5"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-medium text-secondary mb-1">
                   Field Key (snake_case)
                 </label>
                 <input
@@ -481,25 +494,26 @@ export function FormBuilderPage() {
                       fieldKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
                     })
                   }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono"
+                  className="w-full rounded-lg border px-2.5 py-1.5 font-mono"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Placeholder</label>
+                <label className="block font-medium text-secondary mb-1">Placeholder</label>
                 <input
                   disabled={!isDraft}
                   value={selectedField.placeholder || ''}
                   onChange={(e) => updateSelected({ placeholder: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  className="w-full rounded-lg border px-2.5 py-1.5"
                 />
               </div>
-              <div className="flex gap-4">
+              <div className="flex gap-4 text-primary">
                 <label className="flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
                     disabled={!isDraft}
                     checked={selectedField.isRequired}
                     onChange={(e) => updateSelected({ isRequired: e.target.checked })}
+                    className="accent-[var(--accent-primary)]"
                   />
                   Required
                 </label>
@@ -509,6 +523,7 @@ export function FormBuilderPage() {
                     disabled={!isDraft}
                     checked={selectedField.isReadOnly}
                     onChange={(e) => updateSelected({ isReadOnly: e.target.checked })}
+                    className="accent-[var(--accent-primary)]"
                   />
                   Read-only
                 </label>
@@ -518,7 +533,7 @@ export function FormBuilderPage() {
                 selectedField.fieldType === 'MULTI_SELECT' ||
                 selectedField.fieldType === 'RADIO') && (
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-medium text-secondary mb-1">
                     Options (comma-separated)
                   </label>
                   <input
@@ -533,31 +548,31 @@ export function FormBuilderPage() {
                           .map((v) => ({ label: v, value: v })),
                       })
                     }
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                    className="w-full rounded-lg border px-2.5 py-1.5"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-medium text-secondary mb-1">
                   Variable Mapping (e.g. contract.payment_terms)
                 </label>
                 <input
                   disabled={!isDraft}
                   value={selectedField.variableMapping || ''}
                   onChange={(e) => updateSelected({ variableMapping: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono"
+                  className="w-full rounded-lg border px-2.5 py-1.5 font-mono"
                 />
               </div>
 
-              <div className="border-t border-slate-200 pt-3">
+              <div className="border-t border-subtle pt-3">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-slate-700">Visibility Condition (IF)</span>
+                  <span className="font-medium text-secondary">Visibility Condition (IF)</span>
                   {selectedField.visibilityRule && isDraft && (
                     <button
                       type="button"
                       onClick={() => updateSelected({ visibilityRule: null })}
-                      className="text-rose-600 hover:underline cursor-pointer"
+                      className="text-danger hover:underline cursor-pointer"
                     >
                       Clear
                     </button>
@@ -579,7 +594,7 @@ export function FormBuilderPage() {
                           : null,
                       })
                     }
-                    className="rounded border border-slate-300 px-2 py-1 font-mono"
+                    className="rounded-md border px-2 py-1 font-mono"
                   />
                   <select
                     disabled={!isDraft}
@@ -593,7 +608,7 @@ export function FormBuilderPage() {
                         },
                       })
                     }
-                    className="rounded border border-slate-300 bg-white px-1.5 py-1"
+                    className="rounded-md border px-1.5 py-1"
                   >
                     <option value="eq">=</option>
                     <option value="neq">!=</option>
@@ -614,7 +629,7 @@ export function FormBuilderPage() {
                         },
                       })
                     }
-                    className="rounded border border-slate-300 px-2 py-1"
+                    className="rounded-md border px-2 py-1"
                   />
                 </div>
               </div>

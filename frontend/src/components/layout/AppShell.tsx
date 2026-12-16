@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
   FileText,
@@ -10,13 +11,13 @@ import {
   Bell,
   ShieldCheck,
   Settings,
-  BarChart3,
   FilePlus2,
   Search,
   LogOut,
   User as UserIcon,
   ChevronDown,
-  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   CheckCheck,
   Building,
   CheckSquare,
@@ -25,6 +26,13 @@ import {
   ClipboardList,
   GitBranch,
   Settings2,
+  PenTool,
+  Plus,
+  Sun,
+  Moon,
+  Menu,
+  X,
+  ChevronRight,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { clearAuth } from '../../store/slices/authSlice';
@@ -33,53 +41,144 @@ import {
   markReadLocal,
   setNotifications,
 } from '../../store/slices/notificationSlice';
-import { toggleSidebar } from '../../store/slices/uiSlice';
+import {
+  setMobileSidebarOpen,
+  toggleSidebar,
+  toggleTheme,
+} from '../../store/slices/uiSlice';
 import { authApi } from '../../api/auth.api';
 import { notificationsApi } from '../../api/domain.api';
 import { hasPermission } from '../../utils/permissions';
 import { formatDateTime } from '../../utils/formatters';
+import { TIMINGS, dropdownVariants, pageVariants } from '../../design-system/motion';
 
 interface NavItem {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
-  badge?: string;
 }
+
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+const BREADCRUMB_LABELS: Record<string, string> = {
+  dashboard: 'Overview',
+  tasks: 'My Tasks',
+  'my-requests': 'My Requests',
+  contracts: 'Contracts',
+  requests: 'Contract Requests',
+  repository: 'Repository',
+  counterparties: 'Counterparties',
+  'contract-types': 'Contract Types',
+  templates: 'Templates',
+  clauses: 'Clause Library',
+  drafting: 'Drafting Workspace',
+  draft: 'Draft Editor',
+  forms: 'Dynamic Forms',
+  workflows: 'Workflows',
+  builder: 'Builder',
+  users: 'Users & Roles',
+  departments: 'Departments',
+  notifications: 'Notifications',
+  'audit-logs': 'Audit Logs',
+  settings: 'Settings',
+  profile: 'Account Profile',
+  reports: 'Reports',
+};
 
 export function AppShell() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const { user, organization } = useAppSelector((s) => s.auth);
-  const { sidebarCollapsed } = useAppSelector((s) => s.ui);
+  const { sidebarCollapsed, mobileSidebarOpen, theme } = useAppSelector((s) => s.ui);
   const { items: notifications, unreadCount } = useAppSelector((s) => s.notifications);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
   const perms = user?.permissions || [];
 
-  const navItems: NavItem[] = [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard:read' },
-    { to: '/requests', label: 'Contract Requests', icon: FilePlus2, permission: 'requests:read' },
-    { to: '/my-requests', label: 'My Requests', icon: FilePlus2, permission: 'requests:read' },
-    { to: '/tasks', label: 'My Tasks', icon: CheckSquare, permission: 'tasks:read' },
-    { to: '/contracts', label: 'Contracts', icon: FileText, permission: 'contracts:read' },
-    { to: '/repository', label: 'Repository', icon: FolderArchive, permission: 'contracts:read' },
-    { to: '/templates', label: 'Document Templates', icon: FileCode2, permission: 'templates:read' },
-    { to: '/clauses', label: 'Clause Library', icon: BookOpen, permission: 'clauses:read' },
-    { to: '/forms', label: 'Dynamic Forms', icon: ClipboardList, permission: 'forms:read' },
-    { to: '/workflows', label: 'Workflows', icon: GitBranch, permission: 'workflows:read' },
-    { to: '/contract-types', label: 'Contract Types', icon: Settings2, permission: 'contracts:configure' },
-    { to: '/counterparties', label: 'Counterparties', icon: Building2, permission: 'counterparties:read' },
-    { to: '/departments', label: 'Departments', icon: Network, permission: 'departments:read' },
-    { to: '/users', label: 'Users & Roles', icon: Users, permission: 'users:read' },
-    { to: '/notifications', label: 'Notifications', icon: Bell },
-    { to: '/audit-logs', label: 'Audit Logs', icon: ShieldCheck, permission: 'audit:read' },
-    { to: '/reports', label: 'Reports', icon: BarChart3, badge: 'Phase 6' },
-    { to: '/settings', label: 'Settings', icon: Settings, permission: 'organizations:read' },
-  ];
+  const navGroups: NavGroup[] = useMemo(
+    () => [
+      {
+        title: 'WORKSPACE',
+        items: [
+          { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard:read' },
+          { to: '/tasks', label: 'My Tasks', icon: CheckSquare, permission: 'tasks:read' },
+          { to: '/my-requests', label: 'My Requests', icon: FilePlus2, permission: 'requests:read' },
+        ],
+      },
+      {
+        title: 'CONTRACT MANAGEMENT',
+        items: [
+          { to: '/contracts', label: 'All Contracts', icon: FileText, permission: 'contracts:read' },
+          { to: '/requests', label: 'Contract Requests', icon: FilePlus2, permission: 'requests:read' },
+          { to: '/repository', label: 'Repository', icon: FolderArchive, permission: 'contracts:read' },
+          { to: '/counterparties', label: 'Counterparties', icon: Building2, permission: 'counterparties:read' },
+        ],
+      },
+      {
+        title: 'AUTHORING',
+        items: [
+          { to: '/contract-types', label: 'Contract Types', icon: Settings2, permission: 'contracts:configure' },
+          { to: '/templates', label: 'Templates', icon: FileCode2, permission: 'templates:read' },
+          { to: '/clauses', label: 'Clause Library', icon: BookOpen, permission: 'clauses:read' },
+          { to: '/drafting', label: 'Drafting Workspace', icon: PenTool, permission: 'drafts:read' },
+        ],
+      },
+      {
+        title: 'AUTOMATION',
+        items: [
+          { to: '/workflows', label: 'Workflows', icon: GitBranch, permission: 'workflows:read' },
+          { to: '/forms', label: 'Dynamic Forms', icon: ClipboardList, permission: 'forms:read' },
+        ],
+      },
+      {
+        title: 'ADMINISTRATION',
+        items: [
+          { to: '/users', label: 'Users & Roles', icon: Users, permission: 'users:read' },
+          { to: '/departments', label: 'Departments', icon: Network, permission: 'departments:read' },
+          { to: '/notifications', label: 'Notifications', icon: Bell },
+          { to: '/audit-logs', label: 'Audit Logs', icon: ShieldCheck, permission: 'audit:read' },
+          { to: '/settings', label: 'Settings', icon: Settings, permission: 'organizations:read' },
+        ],
+      },
+    ],
+    []
+  );
+
+  // Close mobile drawer & dropdowns on navigation
+  useEffect(() => {
+    dispatch(setMobileSidebarOpen(false));
+    setNotifOpen(false);
+    setUserMenuOpen(false);
+    setQuickCreateOpen(false);
+  }, [location.pathname, dispatch]);
+
+  // Global keyboard shortcut (Ctrl/Cmd + K) for search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setUserMenuOpen(false);
+        setQuickCreateOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -90,7 +189,7 @@ export function AppShell() {
           dispatch(setNotifications({ items: res.data, unreadCount: res.unreadCount }));
         }
       } catch {
-        // Silent background notification poll
+        // Silent background poll
       }
     };
     loadNotifications();
@@ -100,6 +199,16 @@ export function AppShell() {
       clearInterval(timer);
     };
   }, [dispatch]);
+
+  const breadcrumbs = useMemo(() => {
+    const segments = location.pathname.split('/').filter(Boolean);
+    return segments.map((seg, i) => {
+      const path = '/' + segments.slice(0, i + 1).join('/');
+      const isUuid = /^[0-9a-f-]{32,}$/i.test(seg);
+      const label = isUuid ? 'Details' : BREADCRUMB_LABELS[seg] || seg;
+      return { path, label };
+    });
+  }, [location.pathname]);
 
   const handleGlobalSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,246 +238,444 @@ export function AppShell() {
     if (contractId) navigate(`/contracts/${contractId}`);
   };
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
-      {/* Sidebar */}
-      <aside
-        className={`flex shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-200 ${
-          sidebarCollapsed ? 'w-16' : 'w-64'
-        }`}
-      >
-        <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white font-bold text-sm shadow-xs">
+  const renderSidebarContent = (collapsed: boolean) => (
+    <div className="flex h-full flex-col">
+      {/* Brand + Org Switcher */}
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-subtle px-3.5">
+        <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white font-bold text-xs shadow-xs">
             VC
           </div>
-          {!sidebarCollapsed && (
+          {!collapsed && (
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold tracking-tight text-slate-900">
+              <div className="truncate text-sm font-semibold tracking-tight text-primary">
                 VerdictCLM
               </div>
-              <div className="truncate text-[11px] font-medium text-slate-500">
-                Enterprise Repository
+              <div className="truncate text-[11px] text-muted">{organization?.name}</div>
+            </div>
+          )}
+        </Link>
+        <button
+          onClick={() => dispatch(toggleSidebar())}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden lg:inline-flex rounded-md p-1.5 text-muted hover:bg-hover hover:text-primary cursor-pointer"
+        >
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {/* Organization Badge */}
+      {!collapsed && (
+        <div className="px-3 pt-3 pb-1">
+          <div className="flex items-center justify-between rounded-lg border border-subtle bg-elevated/60 px-2.5 py-1.5 text-xs">
+            <span className="flex items-center gap-2 min-w-0">
+              <Building className="h-3.5 w-3.5 shrink-0 text-accent" />
+              <span className="truncate font-medium text-primary">{organization?.name}</span>
+            </span>
+            <span className="rounded bg-success-soft px-1.5 py-0.5 text-[10px] font-medium text-success">
+              Live
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Grouped Navigation */}
+      <nav aria-label="Primary Navigation" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
+        {navGroups.map((group) => {
+          const visibleItems = group.items.filter(
+            (item) => !item.permission || hasPermission(perms, item.permission)
+          );
+          if (visibleItems.length === 0) return null;
+
+          return (
+            <div key={group.title} className="space-y-0.5">
+              {!collapsed && (
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  {group.title}
+                </div>
+              )}
+              {visibleItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    title={collapsed ? item.label : undefined}
+                    className={({ isActive }) =>
+                      `group relative flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+                        isActive
+                          ? 'bg-accent-soft text-primary'
+                          : 'text-secondary hover:bg-hover hover:text-primary'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <motion.span
+                            layoutId="sidebar-active-indicator"
+                            transition={TIMINGS.sidebar}
+                            className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent"
+                          />
+                        )}
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive ? 'text-accent' : 'text-muted group-hover:text-primary'
+                            }`}
+                          />
+                          {!collapsed && <span className="truncate">{item.label}</span>}
+                        </span>
+                        {!collapsed && item.to === '/notifications' && unreadCount > 0 && (
+                          <span className="rounded-full bg-accent px-1.5 py-0.2 text-[10px] font-semibold text-white tabular-nums">
+                            {unreadCount}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          );
+        })}
+      </nav>
+
+      {/* Bottom User & Theme Footer */}
+      <div className="border-t border-subtle p-2.5">
+        <Link
+          to="/profile"
+          title={collapsed ? `${user?.firstName} ${user?.lastName}` : undefined}
+          className="flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-hover transition-colors"
+        >
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
+            {user?.firstName?.[0]}
+            {user?.lastName?.[0]}
+          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium text-primary">
+                {user?.firstName} {user?.lastName}
+              </div>
+              <div className="truncate text-[10px] text-muted">
+                {user?.roles?.[0]?.name || 'Member'}
               </div>
             </div>
           )}
-        </div>
+        </Link>
+      </div>
+    </div>
+  );
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4">
-          {navItems
-            .filter((item) => !item.permission || hasPermission(perms, item.permission))
-            .map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  title={sidebarCollapsed ? item.label : undefined}
-                  className={({ isActive }) =>
-                    `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`
-                  }
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Icon className="h-4.5 w-4.5 shrink-0" />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  </span>
-                  {!sidebarCollapsed && item.badge && (
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                      {item.badge}
-                    </span>
-                  )}
-                  {!sidebarCollapsed && item.to === '/notifications' && unreadCount > 0 && (
-                    <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      {unreadCount}
-                    </span>
-                  )}
-                </NavLink>
-              );
-            })}
-        </nav>
+  return (
+    <div className="flex h-screen overflow-hidden bg-app text-primary">
+      {/* Desktop Collapsible Sidebar */}
+      <motion.aside
+        animate={{ width: sidebarCollapsed ? 68 : 252 }}
+        transition={TIMINGS.sidebar}
+        className="hidden lg:flex shrink-0 flex-col border-r border-subtle bg-sidebar overflow-hidden"
+      >
+        {renderSidebarContent(sidebarCollapsed)}
+      </motion.aside>
 
-        {!sidebarCollapsed && (
-          <div className="border-t border-slate-200 p-3">
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
-              <div className="font-semibold text-slate-700">Phase 2 Active</div>
-              <div className="mt-0.5">Creation, Templates & Workflows</div>
-            </div>
-          </div>
+      {/* Mobile Drawer Sidebar */}
+      <AnimatePresence>
+        {mobileSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => dispatch(setMobileSidebarOpen(false))}
+            className="fixed inset-0 z-50 flex lg:hidden bg-black/65 backdrop-blur-xs"
+          >
+            <motion.aside
+              initial={{ x: -260 }}
+              animate={{ x: 0 }}
+              exit={{ x: -260 }}
+              transition={TIMINGS.drawer}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-64 h-full border-r border-subtle bg-sidebar"
+            >
+              <button
+                onClick={() => dispatch(setMobileSidebarOpen(false))}
+                aria-label="Close navigation"
+                className="absolute right-2.5 top-3.5 rounded-md p-1 text-muted hover:text-primary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              {renderSidebarContent(false)}
+            </motion.aside>
+          </motion.div>
         )}
-      </aside>
+      </AnimatePresence>
 
-      {/* Main Content Area */}
+      {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        {/* Top Header */}
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
+        {/* Topbar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-subtle bg-sidebar px-4 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
-              onClick={() => dispatch(toggleSidebar())}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-              title="Toggle sidebar"
+              onClick={() => dispatch(setMobileSidebarOpen(true))}
+              aria-label="Open navigation"
+              className="lg:hidden rounded-lg p-1.5 text-secondary hover:bg-hover hover:text-primary cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            {/* Organization Selector (Multi-tenant ready) */}
-            <div className="hidden md:flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
-              <Building className="h-3.5 w-3.5 text-indigo-600" />
-              <span className="max-w-[160px] truncate">{organization?.name}</span>
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">
-                Active
-              </span>
-            </div>
+            {/* Breadcrumbs */}
+            <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1.5 text-xs min-w-0">
+              <span className="text-muted">Workspace</span>
+              {breadcrumbs.map((b, i) => (
+                <React.Fragment key={b.path}>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted shrink-0" />
+                  <Link
+                    to={b.path}
+                    className={`truncate ${
+                      i === breadcrumbs.length - 1
+                        ? 'font-medium text-primary'
+                        : 'text-secondary hover:text-primary'
+                    }`}
+                  >
+                    {b.label}
+                  </Link>
+                </React.Fragment>
+              ))}
+            </nav>
 
             {/* Global Search */}
-            <form onSubmit={handleGlobalSearch} className="relative flex-1 max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <form onSubmit={handleGlobalSearch} className="relative flex-1 max-w-sm ml-auto md:ml-4">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search contracts, reference numbers, counterparties..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                placeholder="Search contracts, refs, parties..."
+                className="h-8 w-full rounded-lg border border-subtle bg-input pl-8 pr-14 text-xs text-primary focus:border-accent"
               />
+              <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded border border-subtle bg-elevated px-1.5 py-0.5 text-[10px] font-mono text-muted">
+                ⌘K
+              </kbd>
             </form>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Notification Center */}
+          {/* Right Controls */}
+          <div className="flex items-center gap-2">
+            {/* Quick Create */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setQuickCreateOpen(!quickCreateOpen);
+                  setNotifOpen(false);
+                  setUserMenuOpen(false);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-medium text-white hover:bg-accent-hover transition-colors cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Create</span>
+              </button>
+
+              <AnimatePresence>
+                {quickCreateOpen && (
+                  <motion.div
+                    variants={dropdownVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    className="absolute right-0 mt-2 w-52 rounded-xl border border-strong bg-elevated py-1.5 shadow-2xl z-40"
+                  >
+                    {hasPermission(perms, 'requests:create') && (
+                      <button
+                        onClick={() => navigate('/requests?new=1')}
+                        className="flex w-full items-center gap-2 px-3.5 py-2 text-xs text-primary hover:bg-hover cursor-pointer"
+                      >
+                        <FilePlus2 className="h-3.5 w-3.5 text-accent" /> New Contract Request
+                      </button>
+                    )}
+                    {hasPermission(perms, 'contracts:create') && (
+                      <button
+                        onClick={() => navigate('/contracts?new=1')}
+                        className="flex w-full items-center gap-2 px-3.5 py-2 text-xs text-primary hover:bg-hover cursor-pointer"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-info" /> New Contract Record
+                      </button>
+                    )}
+                    {hasPermission(perms, 'templates:manage') && (
+                      <button
+                        onClick={() => navigate('/templates')}
+                        className="flex w-full items-center gap-2 px-3.5 py-2 text-xs text-primary hover:bg-hover cursor-pointer"
+                      >
+                        <FileCode2 className="h-3.5 w-3.5 text-success" /> Document Templates
+                      </button>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Theme Toggle */}
+            <button
+              onClick={() => dispatch(toggleTheme())}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-surface text-secondary hover:bg-hover hover:text-primary transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            {/* Notifications */}
             <div className="relative">
               <button
                 onClick={() => {
                   setNotifOpen(!notifOpen);
                   setUserMenuOpen(false);
+                  setQuickCreateOpen(false);
                 }}
-                className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                aria-label="Open notifications"
+                className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-surface text-secondary hover:bg-hover hover:text-primary transition-colors cursor-pointer"
               >
-                <Bell className="h-5 w-5" />
+                <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-white tabular-nums">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
               </button>
 
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-40">
-                  <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                    <span className="text-sm font-semibold text-slate-900">Notifications</span>
-                    {unreadCount > 0 && (
-                      <button
-                        onClick={handleMarkAllRead}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                      >
-                        <CheckCheck className="h-3.5 w-3.5" /> Mark all read
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                    {notifications.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-500">
-                        You are all caught up.
-                      </div>
-                    ) : (
-                      notifications.map((n) => (
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    variants={dropdownVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-strong bg-elevated shadow-2xl z-40 overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between border-b border-subtle px-4 py-3">
+                      <span className="text-xs font-semibold text-primary">Notifications</span>
+                      {unreadCount > 0 && (
                         <button
-                          key={n.id}
-                          onClick={() => handleNotifClick(n.id, n.contractId)}
-                          className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer ${
-                            !n.isRead ? 'bg-indigo-50/40' : ''
-                          }`}
+                          onClick={handleMarkAllRead}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline cursor-pointer"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-slate-900">{n.title}</span>
-                            {!n.isRead && (
-                              <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600 mt-1" />
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{n.message}</p>
-                          <span className="mt-1 block text-[11px] text-slate-400">
-                            {formatDateTime(n.createdAt)}
-                          </span>
+                          <CheckCheck className="h-3.5 w-3.5" /> Mark all read
                         </button>
-                      ))
-                    )}
-                  </div>
-                  <div className="border-t border-slate-200 px-4 py-2 text-center">
-                    <button
-                      onClick={() => {
-                        setNotifOpen(false);
-                        navigate('/notifications');
-                      }}
-                      className="text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                    >
-                      View all notifications
-                    </button>
-                  </div>
-                </div>
-              )}
+                      )}
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-subtle">
+                      {notifications.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-muted">
+                          All caught up.
+                        </div>
+                      ) : (
+                        notifications.map((n) => (
+                          <button
+                            key={n.id}
+                            onClick={() => handleNotifClick(n.id, n.contractId)}
+                            className={`w-full text-left px-4 py-3 hover:bg-hover transition-colors cursor-pointer ${
+                              !n.isRead ? 'bg-accent-soft/40' : ''
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-semibold text-primary">{n.title}</span>
+                              {!n.isRead && (
+                                <span className="h-2 w-2 shrink-0 rounded-full bg-accent mt-1" />
+                              )}
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-secondary line-clamp-2">
+                              {n.message}
+                            </p>
+                            <span className="mt-1 block text-[10px] text-muted tabular-nums">
+                              {formatDateTime(n.createdAt)}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                    <div className="border-t border-subtle px-4 py-2 text-center bg-surface">
+                      <button
+                        onClick={() => {
+                          setNotifOpen(false);
+                          navigate('/notifications');
+                        }}
+                        className="text-xs font-medium text-accent hover:underline cursor-pointer"
+                      >
+                        View all notifications
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* User Profile Menu */}
+            {/* User Menu */}
             <div className="relative">
               <button
                 onClick={() => {
                   setUserMenuOpen(!userMenuOpen);
                   setNotifOpen(false);
+                  setQuickCreateOpen(false);
                 }}
-                className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 hover:bg-slate-50 cursor-pointer"
+                className="flex h-8 items-center gap-2 rounded-lg border border-subtle bg-surface px-2 hover:bg-hover transition-colors cursor-pointer"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+                <div className="flex h-5.5 w-5.5 items-center justify-center rounded-full bg-accent-soft text-[10px] font-semibold text-accent">
                   {user?.firstName?.[0]}
                   {user?.lastName?.[0]}
                 </div>
-                <div className="hidden sm:block text-left">
-                  <div className="text-xs font-semibold text-slate-900 leading-tight">
-                    {user?.firstName} {user?.lastName}
-                  </div>
-                  <div className="text-[11px] text-slate-500 leading-tight">
-                    {user?.roles?.[0]?.name || 'Member'}
-                  </div>
-                </div>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                <span className="hidden sm:inline text-xs font-medium text-primary max-w-[110px] truncate">
+                  {user?.firstName}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-muted" />
               </button>
 
-              {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-40">
-                  <div className="border-b border-slate-100 px-4 py-2">
-                    <div className="text-xs font-semibold text-slate-900 truncate">
-                      {user?.email}
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {user?.department?.name || 'No department'}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setUserMenuOpen(false);
-                      navigate('/profile');
-                    }}
-                    className="flex w-full items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              <AnimatePresence>
+                {userMenuOpen && (
+                  <motion.div
+                    variants={dropdownVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    className="absolute right-0 mt-2 w-56 rounded-xl border border-strong bg-elevated py-1.5 shadow-2xl z-40"
                   >
-                    <UserIcon className="h-4 w-4 text-slate-400" /> Account & Profile
-                  </button>
-                  <button
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-2 px-4 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
-                  >
-                    <LogOut className="h-4 w-4" /> Sign Out
-                  </button>
-                </div>
-              )}
+                    <div className="border-b border-subtle px-4 py-2">
+                      <div className="text-xs font-semibold text-primary truncate">
+                        {user?.firstName} {user?.lastName}
+                      </div>
+                      <div className="text-[11px] text-muted truncate">{user?.email}</div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        navigate('/profile');
+                      }}
+                      className="flex w-full items-center gap-2 px-4 py-2 text-xs text-primary hover:bg-hover cursor-pointer"
+                    >
+                      <UserIcon className="h-3.5 w-3.5 text-muted" /> Account & Profile
+                    </button>
+                    <button
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 px-4 py-2 text-xs text-danger hover:bg-danger-soft cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> Sign Out
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-7xl">
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+          <motion.div
+            key={location.pathname}
+            variants={pageVariants}
+            initial="initial"
+            animate="animate"
+            className="mx-auto max-w-[1400px]"
+          >
             <Outlet />
-          </div>
+          </motion.div>
         </main>
       </div>
     </div>

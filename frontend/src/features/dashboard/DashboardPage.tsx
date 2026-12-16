@@ -1,257 +1,485 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FileText,
   CheckCircle2,
   FileEdit,
-  Clock,
-  AlertCircle,
-  DollarSign,
   CalendarClock,
+  DollarSign,
+  CheckSquare,
+  RefreshCw,
   ArrowUpRight,
   Activity,
+  Clock,
+  GitBranch,
+  Plus,
 } from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+  CartesianGrid,
+} from 'recharts';
 import { dashboardApi } from '../../api/domain.api';
-import { DashboardOverview } from '../../types';
+import { tasksApi, workflowsApi } from '../../api/phase2.api';
+import { DashboardOverview, TaskItem, WorkflowInstance } from '../../types';
 import {
   STATUS_STYLE,
+  TASK_STATUS_STYLE,
   daysUntil,
   formatCurrency,
   formatDate,
   formatDateTime,
 } from '../../utils/formatters';
-import { Badge, Card, LoadingSkeleton } from '../../components/ui/UiPrimitives';
+import { useAppSelector } from '../../store/hooks';
+import { hasPermission } from '../../utils/permissions';
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingSkeleton,
+  MetricCard,
+  PageHeader,
+} from '../../components/ui/UiPrimitives';
+
+const CHART_PALETTE = ['#9a5cf0', '#6366f1', '#22c55e', '#38bdf8', '#f59e0b', '#ec4899'];
+
+const tooltipStyle: React.CSSProperties = {
+  backgroundColor: 'var(--bg-elevated)',
+  border: '1px solid var(--border-strong)',
+  borderRadius: '8px',
+  color: 'var(--text-primary)',
+  fontSize: '12px',
+};
 
 export function DashboardPage() {
+  const permissions = useAppSelector((s) => s.auth.user?.permissions);
   const [data, setData] = useState<DashboardOverview | null>(null);
+  const [myTasks, setMyTasks] = useState<TaskItem[]>([]);
+  const [workflowInstances, setWorkflowInstances] = useState<WorkflowInstance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [horizonDays, setHorizonDays] = useState<30 | 60 | 90>(90);
+
+  const loadDashboard = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      try {
+        const [overview, tasks, instances] = await Promise.all([
+          dashboardApi.getOverview(),
+          hasPermission(permissions, 'tasks:read')
+            ? tasksApi.list({ scope: 'mine' }).catch(() => [])
+            : Promise.resolve([]),
+          hasPermission(permissions, 'workflows:read')
+            ? workflowsApi.listInstances().catch(() => [])
+            : Promise.resolve([]),
+        ]);
+        setData(overview);
+        setMyTasks(tasks);
+        setWorkflowInstances(instances);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [permissions]
+  );
 
   useEffect(() => {
-    dashboardApi
-      .getOverview()
-      .then(setData)
-      .finally(() => setLoading(false));
-  }, []);
+    loadDashboard(false);
+  }, [loadDashboard]);
 
   if (loading || !data) {
     return (
       <div className="space-y-6">
-        <div className="h-8 w-56 animate-pulse rounded bg-slate-200" />
+        <div className="h-8 w-56 rounded-lg skeleton-shimmer" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-28 rounded-xl border border-subtle bg-surface skeleton-shimmer" />
+          ))}
+        </div>
         <LoadingSkeleton rows={6} />
       </div>
     );
   }
 
   const { kpis } = data;
-  const maxDeptCount = Math.max(1, ...data.byDepartment.map((d) => d.count));
-  const maxCatCount = Math.max(1, ...data.byCategory.map((c) => c.count));
+  const openTasks = myTasks.filter((t) =>
+    ['PENDING', 'IN_PROGRESS', 'OVERDUE'].includes(t.status)
+  );
+  const overdueTasks = myTasks.filter((t) => t.status === 'OVERDUE');
 
-  const kpiCards = [
+  const filteredExpirations = data.upcomingExpirations.filter((c) => {
+    const d = daysUntil(c.expirationDate);
+    return d === null ? true : d <= horizonDays;
+  });
+
+  const statusChartData = data.statusDistribution.map((s) => ({
+    name: STATUS_STYLE[s.status]?.label || s.status,
+    count: s.count,
+  }));
+
+  const categoryChartData = data.byCategory.slice(0, 7).map((c) => ({
+    name: c.name.length > 16 ? `${c.name.slice(0, 15)}…` : c.name,
+    fullName: c.name,
+    count: c.count,
+    value: Number(c.totalValue || 0),
+  }));
+
+  const deptChartData = data.byDepartment.slice(0, 7).map((d) => ({
+    name: d.name.length > 14 ? `${d.name.slice(0, 13)}…` : d.name,
+    fullName: d.name,
+    count: d.count,
+    value: Number(d.totalValue || 0),
+  }));
+
+  const expirationTimelineData = [
+    { window: '0–14d', count: data.upcomingExpirations.filter((c) => (daysUntil(c.expirationDate) ?? 999) <= 14).length },
     {
-      label: 'Total Contracts',
-      value: kpis.totalContracts,
-      sub: `${kpis.archivedContracts} archived`,
-      icon: FileText,
-      color: 'bg-indigo-50 text-indigo-600',
+      window: '15–30d',
+      count: data.upcomingExpirations.filter((c) => {
+        const d = daysUntil(c.expirationDate) ?? 999;
+        return d > 14 && d <= 30;
+      }).length,
     },
     {
-      label: 'Active Contracts',
-      value: kpis.activeContracts,
-      sub: `${kpis.approvedContracts} approved`,
-      icon: CheckCircle2,
-      color: 'bg-emerald-50 text-emerald-600',
+      window: '31–60d',
+      count: data.upcomingExpirations.filter((c) => {
+        const d = daysUntil(c.expirationDate) ?? 999;
+        return d > 30 && d <= 60;
+      }).length,
     },
     {
-      label: 'Draft / Under Review',
-      value: kpis.draftContracts + kpis.underReviewContracts,
-      sub: `${kpis.draftContracts} drafts · ${kpis.underReviewContracts} in review`,
-      icon: FileEdit,
-      color: 'bg-sky-50 text-sky-600',
-    },
-    {
-      label: 'Expiring (Next 30d)',
-      value: kpis.upcomingExpirations30,
-      sub: `${kpis.upcomingExpirations90} within 90d · ${kpis.expiredContracts} expired`,
-      icon: CalendarClock,
-      color: 'bg-amber-50 text-amber-600',
-    },
-    {
-      label: 'Active Contract Value',
-      value: formatCurrency(kpis.activeContractValue, data.currency),
-      sub: `Portfolio total: ${formatCurrency(kpis.totalContractValue, data.currency)}`,
-      icon: DollarSign,
-      color: 'bg-violet-50 text-violet-600',
-    },
-    {
-      label: 'Expired Contracts',
-      value: kpis.expiredContracts,
-      sub: `${kpis.terminatedContracts} terminated`,
-      icon: AlertCircle,
-      color: 'bg-rose-50 text-rose-600',
+      window: '61–90d',
+      count: data.upcomingExpirations.filter((c) => {
+        const d = daysUntil(c.expirationDate) ?? 999;
+        return d > 60 && d <= 90;
+      }).length,
     },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Executive Contract Overview
-          </h1>
-          <p className="text-sm text-slate-500">
-            Real-time portfolio metrics, expiration tracking, and repository activity.
-          </p>
-        </div>
-        <Link
-          to="/contracts"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          Open Repository <ArrowUpRight className="h-4 w-4" />
-        </Link>
-      </div>
+      <PageHeader
+        title="Overview"
+        subtitle="Monitor your contracts, workflows and business commitments."
+        actions={
+          <>
+            <select
+              value={horizonDays}
+              onChange={(e) => setHorizonDays(Number(e.target.value) as 30 | 60 | 90)}
+              aria-label="Expiration horizon window"
+              className="h-8.5 rounded-lg border px-2.5 text-xs font-medium"
+            >
+              <option value={30}>Next 30 days</option>
+              <option value={60}>Next 60 days</option>
+              <option value={90}>Next 90 days</option>
+            </select>
+            <Button
+              variant="outline"
+              onClick={() => loadDashboard(true)}
+              loading={refreshing}
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            </Button>
+            {hasPermission(permissions, 'requests:create') && (
+              <Link
+                to="/requests?new=1"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-strong bg-surface px-3 text-xs sm:text-sm font-medium text-primary hover:bg-hover transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" /> New Request
+              </Link>
+            )}
+            <Link
+              to="/contracts"
+              className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs sm:text-sm font-medium text-white hover:bg-accent-hover transition-colors"
+            >
+              Repository <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </>
+        }
+      />
 
-      {/* KPI Grid */}
+      {/* 6 Database-Driven KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {kpiCards.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <Card key={kpi.label} className="p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-500">{kpi.label}</p>
-                  <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
-                    {kpi.value}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">{kpi.sub}</p>
-                </div>
-                <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${kpi.color}`}>
-                  <Icon className="h-5 w-5" />
-                </div>
-              </div>
-            </Card>
-          );
-        })}
+        <MetricCard
+          label="Total Contracts"
+          value={kpis.totalContracts}
+          sub={`${kpis.archivedContracts} archived · ${kpis.expiredContracts} expired`}
+          icon={<FileText className="h-4.5 w-4.5" />}
+          tone="accent"
+        />
+        <MetricCard
+          label="Active Contracts"
+          value={kpis.activeContracts}
+          sub={`${kpis.approvedContracts} approved pending activation`}
+          icon={<CheckCircle2 className="h-4.5 w-4.5" />}
+          tone="success"
+        />
+        <MetricCard
+          label="Pending Drafts"
+          value={kpis.draftContracts + kpis.underReviewContracts}
+          sub={`${kpis.draftContracts} drafts · ${kpis.underReviewContracts} in review`}
+          icon={<FileEdit className="h-4.5 w-4.5" />}
+          tone="info"
+        />
+        <MetricCard
+          label="Pending Tasks"
+          value={openTasks.length}
+          sub={`${overdueTasks.length} overdue assigned to you`}
+          icon={<CheckSquare className="h-4.5 w-4.5" />}
+          tone={overdueTasks.length > 0 ? 'danger' : 'neutral'}
+        />
+        <MetricCard
+          label={`Expiring (${horizonDays}d)`}
+          value={horizonDays === 30 ? kpis.upcomingExpirations30 : filteredExpirations.length}
+          sub={`${kpis.upcomingExpirations90} within 90d window`}
+          icon={<CalendarClock className="h-4.5 w-4.5" />}
+          tone="warning"
+        />
+        <MetricCard
+          label="Total Contract Value"
+          value={formatCurrency(kpis.totalContractValue, data.currency)}
+          sub={`Active portfolio: ${formatCurrency(kpis.activeContractValue, data.currency)}`}
+          icon={<DollarSign className="h-4.5 w-4.5" />}
+          tone="accent"
+        />
       </div>
 
-      {/* Breakdowns: Status Distribution, Departments, Categories */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-slate-900 mb-4">Status Distribution</h2>
-          <div className="space-y-3">
-            {data.statusDistribution.length === 0 ? (
-              <p className="text-xs text-slate-500">No contracts yet.</p>
-            ) : (
-              data.statusDistribution.map((item) => {
-                const st = STATUS_STYLE[item.status];
-                const pct = kpis.totalContracts
-                  ? Math.round((item.count / kpis.totalContracts) * 100)
-                  : 0;
-                return (
-                  <div key={item.status} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <Badge className={st.badgeClass}>{st.label}</Badge>
-                      <span className="font-semibold text-slate-700">
-                        {item.count} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-indigo-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-slate-900 mb-4">Contracts by Department</h2>
-          <div className="space-y-3">
-            {data.byDepartment.length === 0 ? (
-              <p className="text-xs text-slate-500">No department data yet.</p>
-            ) : (
-              data.byDepartment.map((dept) => (
-                <div key={dept.departmentId} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700">{dept.name}</span>
-                    <span className="text-slate-500">
-                      <strong className="text-slate-900">{dept.count}</strong> ·{' '}
-                      {formatCurrency(dept.totalValue, data.currency)}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-emerald-500"
-                      style={{ width: `${Math.round((dept.count / maxDeptCount) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-slate-900 mb-4">Contracts by Category</h2>
-          <div className="space-y-3">
-            {data.byCategory.length === 0 ? (
-              <p className="text-xs text-slate-500">No category data yet.</p>
-            ) : (
-              data.byCategory.slice(0, 7).map((cat) => (
-                <div key={cat.contractTypeId} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700 truncate max-w-[170px]">
-                      {cat.name}
-                    </span>
-                    <span className="text-slate-500">
-                      <strong className="text-slate-900">{cat.count}</strong> ·{' '}
-                      {formatCurrency(cat.totalValue, data.currency)}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-sky-500"
-                      style={{ width: `${Math.round((cat.count / maxCatCount) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-      </div>
-
-      {/* Upcoming Expirations, Recent Contracts, Recent Activities */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Data Visualizations */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card className="p-5">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-              <Clock className="h-4 w-4 text-amber-600" /> Upcoming Expirations (90 Days)
+            <div>
+              <h2 className="text-sm font-semibold text-primary">Contract Lifecycle Distribution</h2>
+              <p className="text-xs text-muted">Live breakdown across all repository statuses</p>
+            </div>
+          </div>
+          {statusChartData.length === 0 ? (
+            <p className="py-12 text-center text-xs text-secondary">No contracts recorded yet.</p>
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusChartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
+                  <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                    axisLine={{ stroke: 'var(--border-subtle)' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--bg-hover)', opacity: 0.35 }} />
+                  <Bar dataKey="count" name="Contracts" radius={[5, 5, 0, 0]}>
+                    {statusChartData.map((_, idx) => (
+                      <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-primary">Contracts by Category</h2>
+              <p className="text-xs text-muted">Top contract categories by repository count</p>
+            </div>
+          </div>
+          {categoryChartData.length === 0 ? (
+            <p className="py-12 text-center text-xs text-secondary">No category data yet.</p>
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={categoryChartData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 16, left: 12, bottom: 4 }}
+                >
+                  <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" horizontal={false} />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={110}
+                    tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    cursor={{ fill: 'var(--bg-hover)', opacity: 0.35 }}
+                    formatter={(value: any, _name: any, props: any) => [
+                      `${value} (${formatCurrency(props.payload.value, data.currency)})`,
+                      props.payload.fullName,
+                    ]}
+                  />
+                  <Bar dataKey="count" fill="#6366f1" radius={[0, 5, 5, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-primary">Department Distribution</h2>
+              <p className="text-xs text-muted">Active and historical contracts per department</p>
+            </div>
+          </div>
+          {deptChartData.length === 0 ? (
+            <p className="py-12 text-center text-xs text-secondary">No department data yet.</p>
+          ) : (
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={deptChartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
+                  <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                    axisLine={{ stroke: 'var(--border-subtle)' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    cursor={{ fill: 'var(--bg-hover)', opacity: 0.35 }}
+                    formatter={(value: any, _name: any, props: any) => [
+                      `${value} contracts · ${formatCurrency(props.payload.value, data.currency)}`,
+                      props.payload.fullName,
+                    ]}
+                  />
+                  <Bar dataKey="count" fill="#22c55e" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-primary">Upcoming Expiration Timeline</h2>
+              <p className="text-xs text-muted">90-day renewal bucket breakdown</p>
+            </div>
+          </div>
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={expirationTimelineData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
+                <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="window"
+                  tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                  axisLine={{ stroke: 'var(--border-subtle)' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--bg-hover)', opacity: 0.35 }} />
+                <Bar dataKey="count" name="Expiring Contracts" fill="#f59e0b" radius={[5, 5, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      {/* Operational Feeds */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* My Pending Tasks */}
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-3.5">
+            <h2 className="text-sm font-semibold text-primary flex items-center gap-2">
+              <CheckSquare className="h-4 w-4 text-accent" /> My Pending Tasks
             </h2>
-            <Link to="/contracts" className="text-xs font-medium text-indigo-600 hover:underline">
+            <Link to="/tasks" className="text-xs font-medium text-accent hover:underline">
+              All Tasks
+            </Link>
+          </div>
+          {openTasks.length === 0 ? (
+            <p className="py-8 text-center text-xs text-secondary">
+              You have no pending drafting or review tasks.
+            </p>
+          ) : (
+            <div className="divide-y divide-subtle">
+              {openTasks.slice(0, 5).map((task) => {
+                return (
+                  <div key={task.id} className="py-2.5 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link
+                        to={task.contract?.id ? `/contracts/${task.contract.id}` : '/tasks'}
+                        className="text-xs sm:text-sm font-medium text-primary hover:text-accent truncate block"
+                      >
+                        {task.title}
+                      </Link>
+                      <p className="text-[11px] text-muted truncate tabular-nums">
+                        Due {task.dueDate ? formatDate(task.dueDate) : 'Unscheduled'}
+                      </p>
+                    </div>
+                    <Badge className={TASK_STATUS_STYLE[task.status]}>
+                      {task.status.replace(/_/g, ' ')}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        {/* Upcoming Expiration Alerts */}
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-3.5">
+            <h2 className="text-sm font-semibold text-primary flex items-center gap-2">
+              <Clock className="h-4 w-4 text-warning" /> Expiration Alerts ({horizonDays}d)
+            </h2>
+            <Link to="/contracts" className="text-xs font-medium text-accent hover:underline">
               View all
             </Link>
           </div>
-          {data.upcomingExpirations.length === 0 ? (
-            <p className="text-xs text-slate-500 py-6 text-center">
-              No active contracts expiring within 90 days.
+          {filteredExpirations.length === 0 ? (
+            <p className="text-xs text-secondary py-8 text-center">
+              No active contracts expiring within {horizonDays} days.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {data.upcomingExpirations.map((c) => {
+            <div className="divide-y divide-subtle">
+              {filteredExpirations.slice(0, 5).map((c) => {
                 const days = daysUntil(c.expirationDate);
                 return (
                   <Link
                     key={c.id}
                     to={`/contracts/${c.id}`}
-                    className="flex items-center justify-between py-2.5 hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors"
+                    className="flex items-center justify-between py-2.5 hover:bg-hover/50 rounded-lg px-2 -mx-2 transition-colors"
                   >
                     <div className="min-w-0 pr-3">
-                      <p className="text-sm font-medium text-slate-900 truncate">{c.title}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs sm:text-sm font-medium text-primary truncate">{c.title}</p>
+                      <p className="text-[11px] text-secondary truncate tabular-nums">
                         {c.contractNumber} · {c.counterparty.name}
                       </p>
                     </div>
@@ -259,13 +487,13 @@ export function DashboardPage() {
                       <Badge
                         className={
                           days !== null && days <= 14
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                            ? 'bg-danger-soft text-danger border-danger/25'
+                            : 'bg-warning-soft text-warning border-warning/25'
                         }
                       >
                         {days !== null ? `${days}d left` : 'Soon'}
                       </Badge>
-                      <div className="mt-0.5 text-[11px] text-slate-400">
+                      <div className="mt-0.5 text-[11px] text-muted tabular-nums">
                         {formatDate(c.expirationDate)}
                       </div>
                     </div>
@@ -276,33 +504,130 @@ export function DashboardPage() {
           )}
         </Card>
 
+        {/* Recent Workflow Executions */}
         <Card className="p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-              <Activity className="h-4 w-4 text-indigo-600" /> Recent Activity
+          <div className="flex items-center justify-between mb-3.5">
+            <h2 className="text-sm font-semibold text-primary flex items-center gap-2">
+              <GitBranch className="h-4 w-4 text-info" /> Recent Workflow Runs
             </h2>
-            <Link to="/audit-logs" className="text-xs font-medium text-indigo-600 hover:underline">
+            <Link to="/workflows" className="text-xs font-medium text-accent hover:underline">
+              Workflows
+            </Link>
+          </div>
+          {workflowInstances.length === 0 ? (
+            <p className="py-8 text-center text-xs text-secondary">
+              No workflow executions recorded yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-subtle">
+              {workflowInstances.slice(0, 5).map((wf) => (
+                <div key={wf.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-medium text-primary truncate">
+                      {wf.workflowVersion?.workflow?.name || 'Workflow Run'}
+                    </div>
+                    <div className="text-[11px] text-muted truncate tabular-nums">
+                      {wf.contract?.contractNumber || wf.request?.requestNumber || 'System'} ·{' '}
+                      {formatDateTime(wf.startedAt)}
+                    </div>
+                  </div>
+                  <Badge
+                    className={
+                      wf.status === 'COMPLETED'
+                        ? 'bg-success-soft text-success border-success/25'
+                        : wf.status === 'FAILED'
+                          ? 'bg-danger-soft text-danger border-danger/25'
+                          : 'bg-info-soft text-info border-info/25'
+                    }
+                  >
+                    {wf.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Recently Created Contracts + Recent Activity */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <Card className="xl:col-span-2 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-primary">Recently Created Contracts</h2>
+            <Link to="/contracts" className="text-xs font-medium text-accent hover:underline">
+              Open Repository →
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-subtle text-[11px] font-medium uppercase tracking-wider text-muted">
+                  <th className="py-2.5 pr-3">Reference</th>
+                  <th className="py-2.5 pr-3">Title</th>
+                  <th className="py-2.5 pr-3">Counterparty</th>
+                  <th className="py-2.5 pr-3">Value</th>
+                  <th className="py-2.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-subtle">
+                {data.recentContracts.map((c) => (
+                  <tr key={c.id} className="hover:bg-hover/50 transition-colors">
+                    <td className="py-2.5 pr-3 font-mono text-xs text-secondary tabular-nums whitespace-nowrap">
+                      {c.contractNumber}
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium text-primary">
+                      <Link to={`/contracts/${c.id}`} className="hover:text-accent transition-colors">
+                        {c.title}
+                      </Link>
+                    </td>
+                    <td className="py-2.5 pr-3 text-secondary whitespace-nowrap">
+                      {c.counterparty.name}
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium text-primary tabular-nums whitespace-nowrap">
+                      {formatCurrency(c.contractValue, c.currency)}
+                    </td>
+                    <td className="py-2.5 whitespace-nowrap">
+                      <Badge
+                        className={STATUS_STYLE[c.status].badgeClass}
+                        dotClass={STATUS_STYLE[c.status].dotColor}
+                      >
+                        {STATUS_STYLE[c.status].label}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-3.5">
+            <h2 className="text-sm font-semibold text-primary flex items-center gap-2">
+              <Activity className="h-4 w-4 text-accent" /> Recent Activity
+            </h2>
+            <Link to="/audit-logs" className="text-xs font-medium text-accent hover:underline">
               Audit Log
             </Link>
           </div>
-          <div className="divide-y divide-slate-100">
-            {data.recentActivities.map((act) => (
-              <div key={act.id} className="py-2.5 flex items-start justify-between gap-3">
+          <div className="divide-y divide-subtle">
+            {data.recentActivities.slice(0, 6).map((act) => (
+              <div key={act.id} className="py-2.5 flex items-start justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[11px] font-medium text-accent bg-accent-soft px-1.5 py-0.5 rounded">
                       {act.action}
                     </span>
-                    <span className="text-xs text-slate-500">{act.entityType}</span>
+                    <span className="text-[11px] text-muted">{act.entityType}</span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600 truncate">
+                  <p className="mt-1 text-xs text-secondary truncate">
                     By {act.actor ? `${act.actor.firstName} ${act.actor.lastName}` : 'System'}
                     {(act.metadata as any)?.contractNumber
                       ? ` · ${(act.metadata as any).contractNumber}`
                       : ''}
                   </p>
                 </div>
-                <span className="shrink-0 text-[11px] text-slate-400">
+                <span className="shrink-0 text-[11px] text-muted tabular-nums">
                   {formatDateTime(act.createdAt)}
                 </span>
               </div>
@@ -310,49 +635,6 @@ export function DashboardPage() {
           </div>
         </Card>
       </div>
-
-      {/* Recently Created Contracts */}
-      <Card className="p-5">
-        <h2 className="text-sm font-semibold text-slate-900 mb-3">Recently Created Contracts</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 pr-4">Reference</th>
-                <th className="py-2.5 pr-4">Title</th>
-                <th className="py-2.5 pr-4">Counterparty</th>
-                <th className="py-2.5 pr-4">Department</th>
-                <th className="py-2.5 pr-4">Value</th>
-                <th className="py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.recentContracts.map((c) => (
-                <tr key={c.id} className="hover:bg-slate-50">
-                  <td className="py-2.5 pr-4 font-mono text-xs text-slate-600">
-                    {c.contractNumber}
-                  </td>
-                  <td className="py-2.5 pr-4 font-medium text-slate-900">
-                    <Link to={`/contracts/${c.id}`} className="hover:text-indigo-600">
-                      {c.title}
-                    </Link>
-                  </td>
-                  <td className="py-2.5 pr-4 text-slate-600">{c.counterparty.name}</td>
-                  <td className="py-2.5 pr-4 text-slate-600">{c.department.name}</td>
-                  <td className="py-2.5 pr-4 font-medium text-slate-900">
-                    {formatCurrency(c.contractValue, c.currency)}
-                  </td>
-                  <td className="py-2.5">
-                    <Badge className={STATUS_STYLE[c.status].badgeClass}>
-                      {STATUS_STYLE[c.status].label}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
     </div>
   );
 }

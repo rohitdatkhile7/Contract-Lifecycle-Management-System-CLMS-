@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Settings2, Edit3 } from 'lucide-react';
+import { Edit3 } from 'lucide-react';
 import { contractsApi } from '../../api/domain.api';
 import {
   clausesApi,
@@ -18,7 +18,14 @@ import {
 } from '../../types';
 import { useAppDispatch } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
-import { Badge, Button, Card, LoadingSkeleton, Modal } from '../../components/ui/UiPrimitives';
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+} from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 export function ContractTypesConfigPage() {
@@ -102,58 +109,56 @@ export function ContractTypesConfigPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-          <Settings2 className="h-5 w-5 text-indigo-600" /> Contract Type Lifecycle Configuration
-        </h1>
-        <p className="text-sm text-slate-500">
-          Bind each contract type to its intake form, default document template, standard clauses, and drafting workflow.
-        </p>
-      </div>
+      <PageHeader
+        title="Contract Types"
+        subtitle="Bind each agreement category to its intake form, default document template, standard clauses, and drafting workflow."
+      />
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead className="border-b border-subtle bg-elevated/60 text-[11px] font-medium uppercase tracking-wider text-muted">
               <tr>
-                <th className="px-4 py-3">Contract Type</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Intake Form</th>
-                <th className="px-4 py-3">Default Template</th>
-                <th className="px-4 py-3">Drafting Workflow</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Configure</th>
+                <th className="px-4 py-2.5">Contract Type</th>
+                <th className="px-4 py-2.5">Category</th>
+                <th className="px-4 py-2.5">Intake Form</th>
+                <th className="px-4 py-2.5">Default Template</th>
+                <th className="px-4 py-2.5">Drafting Workflow</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Configure</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-subtle">
               {types.map((ct: any) => (
-                <tr key={ct.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{ct.name}</div>
-                    <div className="font-mono text-xs text-slate-400">{ct.code}</div>
+                <tr key={ct.id} className="hover:bg-hover/60 transition-colors">
+                  <td className="px-4 py-2.5">
+                    <div className="font-medium text-primary">{ct.name}</div>
+                    <div className="font-mono text-[11px] text-muted">{ct.code}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">{ct.category || 'COMMERCIAL'}</td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    {ct.defaultForm?.name || <span className="text-slate-400">None</span>}
+                  <td className="px-4 py-2.5 text-xs text-secondary">
+                    {ct.category || 'COMMERCIAL'}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    {ct.defaultTemplate?.name || <span className="text-slate-400">None</span>}
+                  <td className="px-4 py-2.5 text-xs text-primary">
+                    {ct.defaultForm?.name || <span className="text-muted">None</span>}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    {ct.defaultWorkflow?.name || <span className="text-slate-400">Manual</span>}
+                  <td className="px-4 py-2.5 text-xs text-primary">
+                    {ct.defaultTemplate?.name || <span className="text-muted">None</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5 text-xs text-primary">
+                    {ct.defaultWorkflow?.name || <span className="text-muted">Manual</span>}
+                  </td>
+                  <td className="px-4 py-2.5">
                     <Badge
                       className={
                         ct.isActive
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-100 text-slate-500'
+                          ? 'bg-success-soft text-success border-success/25'
+                          : 'bg-elevated text-muted'
                       }
                     >
                       {ct.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-2.5 text-right">
                     <PermissionGate permission="contracts:configure">
                       <Button size="sm" variant="outline" onClick={() => openConfig(ct)}>
                         <Edit3 className="h-3.5 w-3.5" /> Configure
@@ -173,20 +178,21 @@ export function ContractTypesConfigPage() {
         title={`Configure ${editing?.name}`}
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+              <label className="block text-xs font-medium text-secondary mb-1.5">Category</label>
               <input
                 value={cfg.category}
                 onChange={(e) => setCfg({ ...cfg, category: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm"
               />
             </div>
-            <label className="flex items-center gap-2 pt-5 text-sm font-medium cursor-pointer">
+            <label className="flex items-center gap-2 pt-5 text-sm font-medium text-primary cursor-pointer">
               <input
                 type="checkbox"
                 checked={cfg.isActive}
                 onChange={(e) => setCfg({ ...cfg, isActive: e.target.checked })}
+                className="accent-[var(--accent-primary)]"
               />
               Active for Requests & Creation
             </label>
@@ -194,13 +200,13 @@ export function ContractTypesConfigPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-secondary mb-1.5">
                 Default Intake Form
               </label>
               <select
                 value={cfg.defaultFormId}
                 onChange={(e) => setCfg({ ...cfg, defaultFormId: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                className="w-full rounded-lg border px-2.5 py-2 text-xs"
               >
                 <option value="">None</option>
                 {forms.map((f) => (
@@ -211,13 +217,13 @@ export function ContractTypesConfigPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-secondary mb-1.5">
                 Default Template
               </label>
               <select
                 value={cfg.defaultTemplateId}
                 onChange={(e) => setCfg({ ...cfg, defaultTemplateId: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                className="w-full rounded-lg border px-2.5 py-2 text-xs"
               >
                 <option value="">None</option>
                 {templates.map((t) => (
@@ -228,13 +234,13 @@ export function ContractTypesConfigPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-secondary mb-1.5">
                 Default Workflow
               </label>
               <select
                 value={cfg.defaultWorkflowId}
                 onChange={(e) => setCfg({ ...cfg, defaultWorkflowId: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                className="w-full rounded-lg border px-2.5 py-2 text-xs"
               >
                 <option value="">None (Manual)</option>
                 {workflows.map((w) => (
@@ -247,14 +253,17 @@ export function ContractTypesConfigPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
+            <label className="block text-xs font-medium text-secondary mb-2">
               Default Approved Clauses
             </label>
-            <div className="max-h-40 overflow-y-auto grid grid-cols-2 gap-1.5 border border-slate-200 rounded-lg p-3">
+            <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 border border-subtle bg-elevated/40 rounded-lg p-3">
               {clauses.map((cl) => {
                 const checked = cfg.defaultClauseIds.includes(cl.id);
                 return (
-                  <label key={cl.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                  <label
+                    key={cl.id}
+                    className="flex items-center gap-2 text-xs text-primary cursor-pointer"
+                  >
                     <input
                       type="checkbox"
                       checked={checked}
@@ -266,6 +275,7 @@ export function ContractTypesConfigPage() {
                             : [...p.defaultClauseIds, cl.id],
                         }))
                       }
+                      className="accent-[var(--accent-primary)]"
                     />
                     <span className="truncate">{cl.title}</span>
                   </label>

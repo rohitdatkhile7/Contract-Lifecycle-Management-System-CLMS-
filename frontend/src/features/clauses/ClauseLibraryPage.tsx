@@ -8,6 +8,7 @@ import {
   Copy,
   GitCompare,
   Edit3,
+  Scale,
 } from 'lucide-react';
 import { clausesApi } from '../../api/phase2.api';
 import { getApiErrorMessage } from '../../api/axiosClient';
@@ -15,14 +16,21 @@ import { ClauseCategory, ClauseItem, ClauseRiskLevel, ClauseStatus } from '../..
 import { formatDateTime } from '../../utils/formatters';
 import { useAppDispatch } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
-import { Badge, Button, Card, LoadingSkeleton, Modal } from '../../components/ui/UiPrimitives';
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+} from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
 const RISK_STYLE: Record<ClauseRiskLevel, string> = {
-  LOW: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  MEDIUM: 'bg-amber-50 text-amber-700 border-amber-200',
-  HIGH: 'bg-orange-50 text-orange-700 border-orange-200',
-  CRITICAL: 'bg-rose-50 text-rose-700 border-rose-200',
+  LOW: 'bg-success-soft text-success border-success/25',
+  MEDIUM: 'bg-warning-soft text-warning border-warning/25',
+  HIGH: 'bg-warning-soft text-warning border-warning/35',
+  CRITICAL: 'bg-danger-soft text-danger border-danger/25',
 };
 
 export function ClauseLibraryPage() {
@@ -67,6 +75,10 @@ export function ClauseLibraryPage() {
         ...(statusFilter ? { status: statusFilter } : {}),
       });
       setClauses(data);
+      setSelectedClause((prev) => {
+        if (!prev) return data[0] || null;
+        return data.find((c) => c.id === prev.id) || data[0] || null;
+      });
     } finally {
       setLoading(false);
     }
@@ -122,7 +134,8 @@ export function ClauseLibraryPage() {
     e.preventDefault();
     try {
       if (editingClause) {
-        const draftVer = editingClause.versions.find((v) => v.status === 'DRAFT') || editingClause.versions[0];
+        const draftVer =
+          editingClause.versions.find((v) => v.status === 'DRAFT') || editingClause.versions[0];
         await clausesApi.updateDraft(editingClause.id, draftVer.id, {
           title: form.title,
           description: form.description || null,
@@ -153,11 +166,10 @@ export function ClauseLibraryPage() {
     if (!latest) return;
     try {
       await clausesApi.publish(cl.id, latest.id);
-      dispatch(pushToast({ type: 'success', title: `${cl.title} v${latest.versionNumber} published` }));
+      dispatch(
+        pushToast({ type: 'success', title: `${cl.title} v${latest.versionNumber} published` })
+      );
       loadClauses();
-      if (selectedClause?.id === cl.id) {
-        setSelectedClause(await clausesApi.getById(cl.id));
-      }
     } catch (err) {
       dispatch(pushToast({ type: 'error', title: getApiErrorMessage(err) }));
     }
@@ -181,31 +193,34 @@ export function ClauseLibraryPage() {
     setCompareData(res);
   };
 
+  const activeLatest = selectedClause?.versions[0];
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Centralized Clause Library
-          </h1>
-          <p className="text-sm text-slate-500">
-            Standardized legal clauses, approved variants, version history, and risk classifications.
-          </p>
-        </div>
-        <PermissionGate permission="clauses:manage">
-          <Button onClick={() => openCreate()}>
-            <Plus className="h-4 w-4" /> New Clause
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title="Clause Library"
+        subtitle="Centralized legal clauses, approved fallback variants, version diffs, and risk classifications."
+        actions={
+          <PermissionGate permission="clauses:manage">
+            <Button onClick={() => openCreate()}>
+              <Plus className="h-4 w-4" /> New Clause
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Category Nav */}
+        {/* Left: Category Navigation */}
         <Card className="lg:col-span-3 p-3 h-fit space-y-1">
+          <div className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+            Categories
+          </div>
           <button
             onClick={() => setSelectedCat('')}
-            className={`w-full text-left rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer ${
-              selectedCat === '' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'
+            className={`w-full text-left rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              selectedCat === ''
+                ? 'bg-accent-soft text-accent'
+                : 'text-secondary hover:bg-hover hover:text-primary'
             }`}
           >
             All Categories ({clauses.length})
@@ -214,34 +229,34 @@ export function ClauseLibraryPage() {
             <button
               key={cat.id}
               onClick={() => setSelectedCat(cat.id)}
-              className={`w-full text-left rounded-lg px-3 py-2 text-xs font-medium flex justify-between cursor-pointer ${
+              className={`w-full text-left rounded-lg px-2.5 py-1.5 text-xs font-medium flex justify-between cursor-pointer transition-colors ${
                 selectedCat === cat.id
-                  ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                  : 'text-slate-600 hover:bg-slate-50'
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-secondary hover:bg-hover hover:text-primary'
               }`}
             >
-              <span>{cat.name}</span>
-              <span className="text-slate-400">{cat._count?.clauses ?? 0}</span>
+              <span className="truncate">{cat.name}</span>
+              <span className="text-muted tabular-nums">{cat._count?.clauses ?? 0}</span>
             </button>
           ))}
         </Card>
 
-        {/* Clause List */}
-        <div className="lg:col-span-9 space-y-4">
-          <Card className="p-4 flex flex-wrap gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        {/* Center: Clause List */}
+        <div className="lg:col-span-5 space-y-3">
+          <Card className="p-3 flex flex-wrap gap-2">
+            <div className="relative flex-1 min-w-[170px]">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search clauses by title, code, or text..."
-                className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
+                placeholder="Search title, code, text..."
+                className="w-full rounded-lg border py-1.5 pl-8 pr-2.5 text-xs sm:text-sm"
               />
             </div>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as ClauseStatus | '')}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm"
             >
               <option value="">All Statuses</option>
               <option value="DRAFT">Draft</option>
@@ -253,100 +268,188 @@ export function ClauseLibraryPage() {
           {loading ? (
             <LoadingSkeleton rows={5} />
           ) : clauses.length === 0 ? (
-            <Card className="p-10 text-center text-sm text-slate-500">
-              <BookOpen className="h-8 w-8 mx-auto text-slate-300 mb-2" />
+            <Card className="p-10 text-center text-xs sm:text-sm text-secondary">
+              <BookOpen className="h-7 w-7 mx-auto text-muted mb-2" />
               No clauses found for this filter.
             </Card>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {clauses.map((cl) => {
                 const latest = cl.versions[0];
+                const isSelected = selectedClause?.id === cl.id;
                 return (
-                  <Card key={cl.id} className="p-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded font-semibold text-slate-700">
-                            {cl.code}
-                          </span>
-                          <Badge className={RISK_STYLE[cl.riskLevel]}>{cl.riskLevel} RISK</Badge>
-                          <Badge
-                            className={
-                              cl.status === 'PUBLISHED'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : cl.status === 'RETIRED'
-                                  ? 'bg-zinc-100 text-zinc-600'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200'
-                            }
-                          >
-                            {cl.status} {latest ? `· v${latest.versionNumber}` : ''}
-                          </Badge>
-                          <Badge>{cl.category.name}</Badge>
-                        </div>
-                        <h3 className="mt-1.5 text-base font-bold text-slate-900">{cl.title}</h3>
-                        {cl.description && (
-                          <p className="text-xs text-slate-500 mt-0.5">{cl.description}</p>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5 shrink-0">
-                        <PermissionGate permission="clauses:manage">
-                          <Button size="sm" variant="outline" onClick={() => openEditDraft(cl)}>
-                            <Edit3 className="h-3.5 w-3.5" /> Edit
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => handleDuplicate(cl)} title="Duplicate">
-                            <Copy className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => openCreate(cl.id)}
-                            title="Create Variant"
-                          >
-                            + Variant
-                          </Button>
-                        </PermissionGate>
-                        {latest && latest.status === 'DRAFT' && (
-                          <PermissionGate permission="clauses:publish">
-                            <Button size="sm" onClick={() => handlePublish(cl)}>
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Publish
-                            </Button>
-                          </PermissionGate>
-                        )}
-                        {cl.status === 'PUBLISHED' && (
-                          <PermissionGate permission="clauses:publish">
-                            <Button size="sm" variant="ghost" onClick={() => handleRetire(cl)} title="Retire">
-                              <Archive className="h-3.5 w-3.5 text-slate-500" />
-                            </Button>
-                          </PermissionGate>
-                        )}
-                        {cl.versions.length >= 2 && (
-                          <Button size="sm" variant="ghost" onClick={() => handleCompare(cl)}>
-                            <GitCompare className="h-3.5 w-3.5" /> Diff
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {latest && (
-                      <div className="rounded-lg bg-slate-50 border border-slate-200/70 p-3 text-xs text-slate-700 font-serif leading-relaxed">
-                        {latest.contentText}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap justify-between text-[11px] text-slate-400">
-                      <span>
-                        Jurisdiction: {cl.jurisdiction || 'Global'} · Type: {cl.clauseType}
-                        {cl.variants && cl.variants.length > 0
-                          ? ` · ${cl.variants.length} variant(s)`
-                          : ''}
+                  <button
+                    key={cl.id}
+                    type="button"
+                    onClick={() => setSelectedClause(cl)}
+                    className={`w-full text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-accent/60 bg-accent-soft/20'
+                        : 'border-subtle bg-surface hover:border-strong hover:bg-elevated/40'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] rounded bg-elevated px-1.5 py-0.5 text-secondary">
+                        {cl.code}
                       </span>
-                      <span>Updated {formatDateTime(latest?.createdAt)}</span>
+                      <div className="flex items-center gap-1.5">
+                        <Badge className={RISK_STYLE[cl.riskLevel]}>{cl.riskLevel}</Badge>
+                        <Badge
+                          className={
+                            cl.status === 'PUBLISHED'
+                              ? 'bg-success-soft text-success border-success/25'
+                              : cl.status === 'RETIRED'
+                                ? 'bg-elevated text-muted'
+                                : 'bg-warning-soft text-warning border-warning/25'
+                          }
+                        >
+                          {cl.status} {latest ? `v${latest.versionNumber}` : ''}
+                        </Badge>
+                      </div>
                     </div>
-                  </Card>
+                    <h3 className="mt-2 text-sm font-medium text-primary">{cl.title}</h3>
+                    {latest && (
+                      <p className="mt-1 text-xs text-secondary line-clamp-2">
+                        {latest.contentText}
+                      </p>
+                    )}
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-muted">
+                      <span>{cl.category.name}</span>
+                      <span>{cl.jurisdiction || 'Global'}</span>
+                    </div>
+                  </button>
                 );
               })}
             </div>
+          )}
+        </div>
+
+        {/* Right: Clause Inspector */}
+        <div className="lg:col-span-4">
+          {!selectedClause ? (
+            <Card className="p-8 text-center text-xs text-secondary">
+              <Scale className="mx-auto h-6 w-6 text-muted mb-2" />
+              Select a clause from the list to inspect content, variants, and version history.
+            </Card>
+          ) : (
+            <Card className="p-5 space-y-4 sticky top-20">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="font-mono text-[11px] text-accent">{selectedClause.code}</div>
+                  <h2 className="text-base font-semibold text-primary mt-0.5">
+                    {selectedClause.title}
+                  </h2>
+                  {selectedClause.description && (
+                    <p className="text-xs text-secondary mt-1">{selectedClause.description}</p>
+                  )}
+                </div>
+                <Badge className={RISK_STYLE[selectedClause.riskLevel]}>
+                  {selectedClause.riskLevel} RISK
+                </Badge>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <PermissionGate permission="clauses:manage">
+                  <Button size="sm" variant="outline" onClick={() => openEditDraft(selectedClause)}>
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleDuplicate(selectedClause)}
+                    title="Duplicate"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openCreate(selectedClause.id)}
+                  >
+                    + Variant
+                  </Button>
+                </PermissionGate>
+                {activeLatest && activeLatest.status === 'DRAFT' && (
+                  <PermissionGate permission="clauses:publish">
+                    <Button size="sm" onClick={() => handlePublish(selectedClause)}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Publish
+                    </Button>
+                  </PermissionGate>
+                )}
+                {selectedClause.status === 'PUBLISHED' && (
+                  <PermissionGate permission="clauses:publish">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => handleRetire(selectedClause)}
+                      title="Retire"
+                    >
+                      <Archive className="h-3.5 w-3.5" />
+                    </Button>
+                  </PermissionGate>
+                )}
+                {selectedClause.versions.length >= 2 && (
+                  <Button size="sm" variant="outline" onClick={() => handleCompare(selectedClause)}>
+                    <GitCompare className="h-3.5 w-3.5" /> Diff
+                  </Button>
+                )}
+              </div>
+
+              {activeLatest && (
+                <div className="rounded-xl border border-subtle bg-elevated/60 p-3.5 text-xs text-primary leading-relaxed whitespace-pre-wrap">
+                  {activeLatest.contentText}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 text-xs border-t border-subtle pt-3">
+                <div>
+                  <div className="text-muted">Jurisdiction</div>
+                  <div className="font-medium text-primary">
+                    {selectedClause.jurisdiction || 'Global'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted">Clause Type</div>
+                  <div className="font-medium text-primary">{selectedClause.clauseType}</div>
+                </div>
+              </div>
+
+              {selectedClause.variants && selectedClause.variants.length > 0 && (
+                <div className="border-t border-subtle pt-3 space-y-1.5">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    Alternative Variants ({selectedClause.variants.length})
+                  </div>
+                  {selectedClause.variants.map((v) => (
+                    <div
+                      key={v.id}
+                      className="flex items-center justify-between rounded-lg border border-subtle bg-elevated/40 px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="font-medium text-primary">{v.title}</span>
+                      <Badge>{v.status}</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="border-t border-subtle pt-3 space-y-1.5">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  Version History ({selectedClause.versions.length})
+                </div>
+                <div className="space-y-1 max-h-36 overflow-y-auto">
+                  {selectedClause.versions.map((ver) => (
+                    <div
+                      key={ver.id}
+                      className="flex items-center justify-between text-[11px] text-secondary tabular-nums"
+                    >
+                      <span>
+                        v{ver.versionNumber} ({ver.status})
+                      </span>
+                      <span className="text-muted">{formatDateTime(ver.createdAt)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Card>
           )}
         </div>
       </div>
@@ -361,34 +464,34 @@ export function ClauseLibraryPage() {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Title *</label>
+              <label className="block text-xs font-medium text-secondary mb-1.5">Title *</label>
               <input
                 required
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Code *</label>
+              <label className="block text-xs font-medium text-secondary mb-1.5">Code *</label>
               <input
                 required
                 disabled={Boolean(editingClause)}
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
                 placeholder="PAY_NET_45"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono disabled:bg-slate-100"
+                className="w-full rounded-lg border px-3 py-2 text-sm font-mono disabled:opacity-60"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+              <label className="block text-xs font-medium text-secondary mb-1.5">Category *</label>
               <select
                 value={form.categoryId}
                 onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -398,11 +501,11 @@ export function ClauseLibraryPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Risk Level</label>
+              <label className="block text-xs font-medium text-secondary mb-1.5">Risk Level</label>
               <select
                 value={form.riskLevel}
                 onChange={(e) => setForm({ ...form, riskLevel: e.target.value as ClauseRiskLevel })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm"
               >
                 <option value="LOW">LOW</option>
                 <option value="MEDIUM">MEDIUM</option>
@@ -411,19 +514,19 @@ export function ClauseLibraryPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-secondary mb-1.5">
                 Jurisdiction
               </label>
               <input
                 value={form.jurisdiction}
                 onChange={(e) => setForm({ ...form, jurisdiction: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-secondary mb-1.5">
               Clause Legal Content * (Supports {'{{variables}}'})
             </label>
             <textarea
@@ -431,7 +534,7 @@ export function ClauseLibraryPage() {
               rows={5}
               value={form.contentText}
               onChange={(e) => setForm({ ...form, contentText: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
 
@@ -452,18 +555,18 @@ export function ClauseLibraryPage() {
         maxWidth="max-w-3xl"
       >
         {compareData && (
-          <div className="grid grid-cols-2 gap-4 text-xs">
-            <div className="rounded-lg border border-slate-200 p-3 bg-rose-50/30">
-              <div className="font-semibold text-slate-700 mb-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="rounded-lg border border-danger/30 bg-danger-soft/40 p-3">
+              <div className="font-medium text-primary mb-2">
                 Version {compareData.v1.versionNumber}
               </div>
-              <p className="whitespace-pre-wrap text-slate-700">{compareData.v1.contentText}</p>
+              <p className="whitespace-pre-wrap text-secondary">{compareData.v1.contentText}</p>
             </div>
-            <div className="rounded-lg border border-slate-200 p-3 bg-emerald-50/30">
-              <div className="font-semibold text-slate-700 mb-2">
+            <div className="rounded-lg border border-success/30 bg-success-soft/40 p-3">
+              <div className="font-medium text-primary mb-2">
                 Version {compareData.v2.versionNumber}
               </div>
-              <p className="whitespace-pre-wrap text-slate-700">{compareData.v2.contentText}</p>
+              <p className="whitespace-pre-wrap text-secondary">{compareData.v2.contentText}</p>
             </div>
           </div>
         )}

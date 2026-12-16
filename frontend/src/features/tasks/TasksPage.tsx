@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckSquare, Play, CheckCircle2, UserPlus, AlertTriangle, FileEdit } from 'lucide-react';
+import {
+  CheckSquare,
+  Play,
+  CheckCircle2,
+  UserPlus,
+  AlertTriangle,
+  FileEdit,
+  Search,
+} from 'lucide-react';
 import { usersApi } from '../../api/domain.api';
 import { tasksApi } from '../../api/phase2.api';
 import { getApiErrorMessage } from '../../api/axiosClient';
-import { TaskItem, TaskStatus, UserSummary } from '../../types';
-import { formatDate } from '../../utils/formatters';
+import { TaskItem, UserSummary } from '../../types';
+import { PRIORITY_STYLE, TASK_STATUS_STYLE, formatDate } from '../../utils/formatters';
 import { useAppDispatch } from '../../store/hooks';
 import { pushToast } from '../../store/slices/uiSlice';
 import {
@@ -15,21 +23,18 @@ import {
   EmptyState,
   LoadingSkeleton,
   Modal,
+  PageHeader,
 } from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
-const TASK_STATUS_STYLE: Record<TaskStatus, string> = {
-  PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
-  IN_PROGRESS: 'bg-sky-50 text-sky-700 border-sky-200',
-  COMPLETED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  CANCELLED: 'bg-zinc-100 text-zinc-600 border-zinc-200',
-  OVERDUE: 'bg-rose-50 text-rose-700 border-rose-200',
-};
+const PRIORITY_RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 
 export function TasksPage() {
   const dispatch = useAppDispatch();
   const [scope, setScope] = useState<'mine' | 'team' | 'all'>('mine');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'dueDate' | 'priority'>('dueDate');
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -55,6 +60,27 @@ export function TasksPage() {
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
+
+  const displayedTasks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? tasks.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            (t.contract?.title || '').toLowerCase().includes(q) ||
+            (t.contract?.contractNumber || '').toLowerCase().includes(q)
+        )
+      : tasks;
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'priority') {
+        return (PRIORITY_RANK[b.priority] || 0) - (PRIORITY_RANK[a.priority] || 0);
+      }
+      const ad = a.dueDate ? new Date(a.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+      const bd = b.dueDate ? new Date(b.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+      return ad - bd;
+    });
+  }, [tasks, query, sortBy]);
 
   const handleStart = async (id: string) => {
     try {
@@ -106,38 +132,34 @@ export function TasksPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Workflow Tasks & Assignments
-          </h1>
-          <p className="text-sm text-slate-500">
-            Execute drafting and data-collection assignments driven by published workflows.
-          </p>
-        </div>
-        <PermissionGate permission="tasks:manage">
-          <Button variant="outline" onClick={handleCheckOverdue}>
-            <AlertTriangle className="h-4 w-4 text-amber-600" /> Check Overdue
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title="Workflow Tasks & Assignments"
+        subtitle="Execute drafting and data-collection assignments driven by published workflows."
+        actions={
+          <PermissionGate permission="tasks:manage">
+            <Button variant="outline" onClick={handleCheckOverdue}>
+              <AlertTriangle className="h-3.5 w-3.5 text-warning" /> Check Overdue
+            </Button>
+          </PermissionGate>
+        }
+      />
 
-      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+      <Card className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { key: 'mine', label: 'Assigned to Me' },
+              { key: 'mine', label: 'My Tasks' },
               { key: 'team', label: 'Team Tasks' },
-              { key: 'all', label: 'All Organization Tasks' },
+              { key: 'all', label: 'All Tasks' },
             ] as const
           ).map((s) => (
             <button
               key={s.key}
               onClick={() => setScope(s.key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 scope === s.key
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-accent text-white'
+                  : 'bg-elevated text-secondary hover:bg-hover hover:text-primary'
               }`}
             >
               {s.label}
@@ -145,93 +167,126 @@ export function TasksPage() {
           ))}
         </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-        >
-          <option value="">All Statuses</option>
-          {Object.keys(TASK_STATUS_STYLE).map((st) => (
-            <option key={st} value={st}>
-              {st}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter tasks..."
+              className="w-44 rounded-lg border py-1.5 pl-8 pr-2.5 text-xs"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border px-2.5 py-1.5 text-xs"
+          >
+            <option value="">All Statuses</option>
+            {Object.keys(TASK_STATUS_STYLE).map((st) => (
+              <option key={st} value={st}>
+                {st.replace(/_/g, ' ')}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'dueDate' | 'priority')}
+            className="rounded-lg border px-2.5 py-1.5 text-xs"
+          >
+            <option value="dueDate">Sort: Due Date</option>
+            <option value="priority">Sort: Priority</option>
+          </select>
+        </div>
       </Card>
 
       {loading ? (
         <LoadingSkeleton rows={5} />
-      ) : tasks.length === 0 ? (
+      ) : displayedTasks.length === 0 ? (
         <EmptyState
-          icon={<CheckSquare className="h-6 w-6" />}
+          icon={<CheckSquare className="h-5 w-5" />}
           title="No tasks in this view"
           description="Tasks appear automatically when contract requests enter drafting workflows."
         />
       ) : (
-        <div className="space-y-3">
-          {tasks.map((t) => (
-            <Card key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-slate-900">{t.title}</span>
-                  <Badge className={TASK_STATUS_STYLE[t.status]}>{t.status}</Badge>
-                  {t.stepInstance?.step && (
-                    <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
-                      {t.stepInstance.step.stepType}
+        <div className="space-y-2.5">
+          {displayedTasks.map((t) => {
+            return (
+              <Card
+                key={t.id}
+                hover
+                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-primary">{t.title}</span>
+                    <Badge className={TASK_STATUS_STYLE[t.status]}>
+                      {t.status.replace(/_/g, ' ')}
                     </Badge>
-                  )}
+                    <Badge className={PRIORITY_STYLE[t.priority]}>{t.priority}</Badge>
+                    {t.stepInstance?.step && (
+                      <Badge className="bg-accent-soft text-accent border-accent/25">
+                        {t.stepInstance.step.stepType}
+                      </Badge>
+                    )}
+                  </div>
+                  {t.description && <p className="text-xs text-secondary">{t.description}</p>}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
+                    <span>
+                      Assignee:{' '}
+                      <strong className="text-secondary font-medium">
+                        {t.assignedUser
+                          ? `${t.assignedUser.firstName} ${t.assignedUser.lastName}`
+                          : 'Unassigned'}
+                      </strong>
+                    </span>
+                    <span className="tabular-nums">Due: {formatDate(t.dueDate)}</span>
+                    {t.contract && (
+                      <Link
+                        to={`/contracts/${t.contract.id}`}
+                        className="font-mono text-accent hover:underline"
+                      >
+                        {t.contract.contractNumber} — {t.contract.title}
+                      </Link>
+                    )}
+                  </div>
                 </div>
-                <p className="text-xs text-slate-600">{t.description}</p>
-                <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
-                  <span>
-                    Assignee:{' '}
-                    <strong className="text-slate-700">
-                      {t.assignedUser
-                        ? `${t.assignedUser.firstName} ${t.assignedUser.lastName}`
-                        : 'Unassigned'}
-                    </strong>
-                  </span>
-                  <span>Due: {formatDate(t.dueDate)}</span>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {t.contract && (
                     <Link
-                      to={`/contracts/${t.contract.id}`}
-                      className="font-mono text-indigo-600 hover:underline"
+                      to={`/contracts/${t.contract.id}/draft`}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-strong bg-surface px-2.5 text-xs font-medium text-primary hover:bg-hover transition-colors"
                     >
-                      {t.contract.contractNumber} — {t.contract.title}
+                      <FileEdit className="h-3.5 w-3.5" /> Draft
                     </Link>
                   )}
+                  <PermissionGate permission="tasks:manage">
+                    {(t.status === 'PENDING' || t.status === 'OVERDUE') && (
+                      <Button size="sm" variant="outline" onClick={() => handleStart(t.id)}>
+                        <Play className="h-3.5 w-3.5" /> Start
+                      </Button>
+                    )}
+                    {t.status !== 'COMPLETED' && t.status !== 'CANCELLED' && (
+                      <>
+                        <Button size="sm" onClick={() => setCompleteTarget(t)}>
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Complete
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openReassign(t)}
+                          title="Reassign task"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </PermissionGate>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {t.contract && (
-                  <Link
-                    to={`/contracts/${t.contract.id}/draft`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    <FileEdit className="h-3.5 w-3.5" /> Draft
-                  </Link>
-                )}
-                <PermissionGate permission="tasks:manage">
-                  {(t.status === 'PENDING' || t.status === 'OVERDUE') && (
-                    <Button size="sm" variant="outline" onClick={() => handleStart(t.id)}>
-                      <Play className="h-3.5 w-3.5" /> Start
-                    </Button>
-                  )}
-                  {t.status !== 'COMPLETED' && t.status !== 'CANCELLED' && (
-                    <>
-                      <Button size="sm" onClick={() => setCompleteTarget(t)}>
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Complete
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => openReassign(t)}>
-                        <UserPlus className="h-3.5 w-3.5" />
-                      </Button>
-                    </>
-                  )}
-                </PermissionGate>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
 
@@ -247,7 +302,7 @@ export function TasksPage() {
             value={completionNote}
             onChange={(e) => setCompletionNote(e.target.value)}
             placeholder="Optional completion notes..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border px-3 py-2 text-sm"
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setCompleteTarget(null)}>
@@ -268,7 +323,7 @@ export function TasksPage() {
           <select
             value={selectedUserId}
             onChange={(e) => setSelectedUserId(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="w-full rounded-lg border px-3 py-2 text-sm"
           >
             {users.map((u) => (
               <option key={u.id} value={u.id}>

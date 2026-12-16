@@ -1,8 +1,24 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, Info, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+} from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { dismissToast } from '../../store/slices/uiSlice';
 import { PaginationMeta } from '../../types';
+import {
+  TIMINGS,
+  drawerVariants,
+  modalBackdropVariants,
+  modalPanelVariants,
+  toastVariants,
+} from '../../design-system/motion';
 
 export function Button({
   children,
@@ -18,59 +34,184 @@ export function Button({
   loading?: boolean;
 }) {
   const variants = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs border-transparent',
-    secondary: 'bg-slate-900 text-white hover:bg-slate-800 border-transparent',
-    outline: 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 shadow-2xs',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 border-transparent',
-    ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 border-transparent',
+    primary: 'bg-accent text-white hover:bg-accent-hover border-transparent',
+    secondary: 'bg-elevated text-primary hover:bg-hover border-strong',
+    outline: 'bg-surface text-primary border-strong hover:bg-hover',
+    danger: 'bg-danger text-white hover:opacity-90 border-transparent',
+    ghost: 'bg-transparent text-secondary hover:bg-hover hover:text-primary border-transparent',
   };
   const sizes = {
-    sm: 'px-2.5 py-1.5 text-xs',
-    md: 'px-3.5 py-2 text-sm',
-    lg: 'px-4 py-2.5 text-sm',
+    sm: 'h-7 px-2.5 text-xs',
+    md: 'h-8.5 px-3.5 text-xs sm:text-sm',
+    lg: 'h-10 px-4 text-sm',
   };
 
   return (
-    <button
+    <motion.button
+      whileTap={disabled || loading ? undefined : { scale: 0.98 }}
+      transition={TIMINGS.button}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${variants[variant]} ${sizes[size]} ${className}`}
-      {...props}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${variants[variant]} ${sizes[size]} ${className}`}
+      {...(props as any)}
     >
       {loading && (
         <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
       )}
       {children}
-    </button>
+    </motion.button>
   );
 }
 
 export function Card({
   children,
   className = '',
+  hover = false,
 }: {
   children: React.ReactNode;
   className?: string;
+  hover?: boolean;
 }) {
   return (
-    <div className={`rounded-xl border border-slate-200/90 bg-white shadow-2xs ${className}`}>
+    <div
+      className={`rounded-xl border border-subtle bg-surface transition-colors duration-150 ${
+        hover ? 'hover:border-strong hover:bg-elevated/40' : ''
+      } ${className}`}
+    >
       {children}
     </div>
   );
 }
 
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-1">
+      <div>
+        <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-primary">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-xs sm:text-sm text-secondary">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+    </div>
+  );
+}
+
+export function MetricCard({
+  label,
+  value,
+  sub,
+  icon,
+  tone = 'neutral',
+  trend,
+}: {
+  label: string;
+  value: string | number;
+  sub?: string;
+  icon: React.ReactNode;
+  tone?: 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+  trend?: string;
+}) {
+  const toneCls = {
+    accent: 'bg-accent-soft text-accent',
+    success: 'bg-success-soft text-success',
+    warning: 'bg-warning-soft text-warning',
+    danger: 'bg-danger-soft text-danger',
+    info: 'bg-info-soft text-info',
+    neutral: 'bg-elevated text-secondary',
+  };
+
+  return (
+    <Card hover className="p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-secondary truncate">{label}</p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight text-primary tabular-nums">
+            {value}
+          </p>
+          <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted">
+            {trend && <span className="font-medium text-secondary">{trend}</span>}
+            {sub && <span className="truncate">{sub}</span>}
+          </div>
+        </div>
+        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${toneCls[tone]}`}>
+          {icon}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function Badge({
   children,
-  className = 'bg-slate-100 text-slate-700 border-slate-200',
+  className = 'bg-elevated text-secondary border-subtle',
+  dotClass,
 }: {
   children: React.ReactNode;
   className?: string;
+  dotClass?: string;
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${className}`}
     >
+      {dotClass && <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />}
       {children}
     </span>
+  );
+}
+
+export function Stepper({
+  steps,
+  currentStep,
+  onStepClick,
+}: {
+  steps: string[];
+  currentStep: number;
+  onStepClick?: (idx: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 overflow-x-auto pb-2">
+      {steps.map((label, idx) => {
+        const done = idx < currentStep;
+        const active = idx === currentStep;
+        return (
+          <React.Fragment key={label}>
+            <button
+              type="button"
+              disabled={!onStepClick || idx > currentStep}
+              onClick={() => onStepClick?.(idx)}
+              className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-accent-soft text-accent border border-accent/30'
+                  : done
+                    ? 'bg-success-soft text-success cursor-pointer'
+                    : 'bg-elevated text-muted'
+              }`}
+            >
+              <span
+                className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold ${
+                  active
+                    ? 'bg-accent text-white'
+                    : done
+                      ? 'bg-success text-white'
+                      : 'bg-surface text-muted'
+                }`}
+              >
+                {done ? <Check className="h-2.5 w-2.5" /> : idx + 1}
+              </span>
+              {label}
+            </button>
+            {idx < steps.length - 1 && <span className="h-px w-4 bg-subtle shrink-0" />}
+          </React.Fragment>
+        );
+      })}
+    </div>
   );
 }
 
@@ -86,12 +227,12 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-strong bg-surface px-6 py-14 text-center">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-elevated text-secondary">
         {icon}
       </div>
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>
+      <h3 className="text-sm font-semibold text-primary">{title}</h3>
+      <p className="mt-1 max-w-sm text-xs text-secondary">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -99,12 +240,12 @@ export function EmptyState({
 
 export function LoadingSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+    <div className="space-y-3 rounded-xl border border-subtle bg-surface p-5">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-4">
-          <div className="h-4 w-28 animate-pulse rounded bg-slate-200" />
-          <div className="h-4 flex-1 animate-pulse rounded bg-slate-100" />
-          <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+          <div className="h-3.5 w-24 rounded skeleton-shimmer" />
+          <div className="h-3.5 flex-1 rounded skeleton-shimmer" />
+          <div className="h-3.5 w-20 rounded skeleton-shimmer" />
         </div>
       ))}
     </div>
@@ -126,25 +267,100 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
-      <div className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-xl border border-slate-200 bg-white shadow-xl`}>
-        <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          variants={modalBackdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+        >
+          <motion.div
+            variants={modalPanelVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-xl border border-strong bg-surface shadow-2xl`}
           >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
-      </div>
-    </div>
+            <div className="flex items-start justify-between border-b border-subtle px-6 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-primary">{title}</h2>
+                {subtitle && <p className="mt-0.5 text-xs text-secondary">{subtitle}</p>}
+              </div>
+              <button
+                onClick={onClose}
+                aria-label="Close modal"
+                className="rounded-lg p-1 text-secondary hover:bg-hover hover:text-primary cursor-pointer"
+              >
+                <X className="h-4.5 w-4.5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto px-6 py-5">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function Drawer({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          variants={modalBackdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+        >
+          <motion.div
+            variants={drawerVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            className="h-full w-full max-w-lg flex flex-col border-l border-strong bg-surface shadow-2xl"
+          >
+            <div className="flex items-start justify-between border-b border-subtle px-6 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-primary">{title}</h2>
+                {subtitle && <p className="mt-0.5 text-xs text-secondary">{subtitle}</p>}
+              </div>
+              <button
+                onClick={onClose}
+                aria-label="Close drawer"
+                className="rounded-lg p-1 text-secondary hover:bg-hover hover:text-primary cursor-pointer"
+              >
+                <X className="h-4.5 w-4.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -167,37 +383,54 @@ export function ConfirmDialog({
   variant?: 'danger' | 'primary';
   loading?: boolean;
 }) {
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-start gap-3">
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-              variant === 'danger' ? 'bg-rose-100 text-rose-600' : 'bg-indigo-100 text-indigo-600'
-            }`}
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          variants={modalBackdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+        >
+          <motion.div
+            variants={modalPanelVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-strong bg-surface p-6 shadow-2xl"
           >
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-            <p className="mt-1 text-sm text-slate-600">{description}</p>
-          </div>
-        </div>
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button
-            variant={variant === 'danger' ? 'danger' : 'primary'}
-            onClick={onConfirm}
-            loading={loading}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
-      </div>
-    </div>
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                  variant === 'danger' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent'
+                }`}
+              >
+                <AlertTriangle className="h-4.5 w-4.5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-primary">{title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-secondary">{description}</p>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="outline" onClick={onClose} disabled={loading}>
+                Cancel
+              </Button>
+              <Button
+                variant={variant === 'danger' ? 'danger' : 'primary'}
+                onClick={onConfirm}
+                loading={loading}
+              >
+                {confirmLabel}
+              </Button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -213,11 +446,11 @@ export function PaginationBar({
   const end = Math.min(meta.page * meta.limit, meta.total);
 
   return (
-    <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+    <div className="flex items-center justify-between border-t border-subtle px-4 py-3 text-xs text-secondary tabular-nums">
       <span>
-        Showing <strong className="font-semibold text-slate-900">{start}</strong>–
-        <strong className="font-semibold text-slate-900">{end}</strong> of{' '}
-        <strong className="font-semibold text-slate-900">{meta.total}</strong> results
+        Showing <strong className="font-semibold text-primary">{start}</strong>–
+        <strong className="font-semibold text-primary">{end}</strong> of{' '}
+        <strong className="font-semibold text-primary">{meta.total}</strong>
       </span>
       <div className="flex items-center gap-1.5">
         <Button
@@ -228,8 +461,8 @@ export function PaginationBar({
         >
           <ChevronLeft className="h-3.5 w-3.5" /> Prev
         </Button>
-        <span className="px-2 font-medium text-slate-700">
-          Page {meta.page} / {meta.totalPages}
+        <span className="px-2 font-medium text-primary">
+          {meta.page} / {meta.totalPages}
         </span>
         <Button
           size="sm"
@@ -250,36 +483,43 @@ export function ToastContainer() {
 
   React.useEffect(() => {
     if (toasts.length === 0) return;
-    const timers = toasts.map((t) =>
-      setTimeout(() => dispatch(dismissToast(t.id)), 4500)
-    );
+    const timers = toasts.map((t) => setTimeout(() => dispatch(dismissToast(t.id)), 4500));
     return () => timers.forEach(clearTimeout);
   }, [toasts, dispatch]);
 
-  if (toasts.length === 0) return null;
-
   return (
     <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className="pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg"
-        >
-          {t.type === 'success' && <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />}
-          {t.type === 'error' && <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600 mt-0.5" />}
-          {t.type === 'info' && <Info className="h-5 w-5 shrink-0 text-indigo-600 mt-0.5" />}
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-slate-900">{t.title}</p>
-            {t.description && <p className="mt-0.5 text-xs text-slate-600">{t.description}</p>}
-          </div>
-          <button
-            onClick={() => dispatch(dismissToast(t.id))}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+      <AnimatePresence>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            variants={toastVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="pointer-events-auto flex items-start gap-3 rounded-xl border border-strong bg-elevated p-3.5 shadow-xl"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ))}
+            {t.type === 'success' && (
+              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-success mt-0.5" />
+            )}
+            {t.type === 'error' && (
+              <AlertTriangle className="h-4.5 w-4.5 shrink-0 text-danger mt-0.5" />
+            )}
+            {t.type === 'info' && <Info className="h-4.5 w-4.5 shrink-0 text-info mt-0.5" />}
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-primary">{t.title}</p>
+              {t.description && <p className="mt-0.5 text-[11px] text-secondary">{t.description}</p>}
+            </div>
+            <button
+              onClick={() => dispatch(dismissToast(t.id))}
+              aria-label="Dismiss notification"
+              className="text-muted hover:text-primary cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

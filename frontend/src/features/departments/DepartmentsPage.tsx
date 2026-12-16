@@ -12,6 +12,7 @@ import {
   ConfirmDialog,
   LoadingSkeleton,
   Modal,
+  PageHeader,
 } from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
 
@@ -89,56 +90,54 @@ export function DepartmentsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Departments</h1>
-          <p className="text-sm text-slate-500">
-            Organize users and contracts across business units.
-          </p>
-        </div>
-        <PermissionGate permission="departments:manage">
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" /> New Department
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title="Departments"
+        subtitle="Organize users and contracts across business units."
+        actions={
+          <PermissionGate permission="departments:manage">
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" /> New Department
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {items.map((d) => (
-            <Card key={d.id} className="p-5 flex flex-col justify-between">
+            <Card key={d.id} hover className="p-5 flex flex-col justify-between">
               <div>
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                       <Network className="h-4.5 w-4.5" />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900">{d.name}</h3>
-                      <span className="font-mono text-xs text-slate-500">{d.code}</span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-primary truncate">{d.name}</h3>
+                      <span className="font-mono text-[11px] text-muted">{d.code}</span>
                     </div>
                   </div>
                   <Badge
                     className={
                       d.isActive
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-100 text-slate-500'
+                        ? 'bg-success-soft text-success border-success/25'
+                        : 'bg-elevated text-muted'
                     }
                   >
                     {d.isActive ? 'Active' : 'Inactive'}
                   </Badge>
                 </div>
-                <p className="mt-3 text-xs text-slate-600 line-clamp-2">
+                <p className="mt-3 text-xs text-secondary line-clamp-2">
                   {d.description || 'No description'}
                 </p>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <div className="mt-4 flex items-center justify-between border-t border-subtle pt-3 text-xs text-muted tabular-nums">
                 <span>
-                  <strong className="text-slate-900">{d._count?.users ?? 0}</strong> members ·{' '}
-                  <strong className="text-slate-900">{d._count?.contracts ?? 0}</strong> contracts
+                  <strong className="text-primary">{d._count?.users ?? 0}</strong> members ·{' '}
+                  <strong className="text-primary">{d._count?.contracts ?? 0}</strong> contracts
                 </span>
                 <PermissionGate permission="departments:manage">
                   <div className="flex gap-1">
@@ -146,7 +145,7 @@ export function DepartmentsPage() {
                       <Edit3 className="h-3.5 w-3.5" />
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(d)}>
-                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      <Trash2 className="h-3.5 w-3.5 text-danger" />
                     </Button>
                   </div>
                 </PermissionGate>
@@ -164,16 +163,16 @@ export function DepartmentsPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Name *</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Name *</label>
             <input
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-secondary mb-1.5">
               Code * (Uppercase)
             </label>
             <input
@@ -181,16 +180,16 @@ export function DepartmentsPage() {
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
               placeholder="LEGAL"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              className="w-full rounded-lg border px-3 py-2 text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+            <label className="block text-xs font-medium text-secondary mb-1.5">Description</label>
             <textarea
               rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border px-3 py-2 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

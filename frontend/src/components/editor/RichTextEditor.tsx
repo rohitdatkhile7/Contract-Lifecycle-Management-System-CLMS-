@@ -93,16 +93,16 @@ export function RichTextEditor({
   if (!editor) return null;
 
   const btnCls = (active: boolean) =>
-    `rounded p-1.5 text-xs font-medium transition-colors cursor-pointer ${
+    `rounded-md p-1.5 text-xs font-medium transition-colors cursor-pointer ${
       active
-        ? 'bg-indigo-100 text-indigo-700'
-        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+        ? 'bg-accent-soft text-accent'
+        : 'text-secondary hover:bg-hover hover:text-primary'
     }`;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+    <div className="rounded-xl border border-subtle bg-surface overflow-hidden">
       {!readOnly && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1 border-b border-subtle bg-elevated/70 px-3 py-2">
           <button
             type="button"
             onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
@@ -127,7 +127,7 @@ export function RichTextEditor({
           >
             H3
           </button>
-          <span className="mx-1 h-4 w-px bg-slate-300" />
+          <span className="mx-1 h-4 w-px bg-strong" />
           <button
             type="button"
             onClick={() => editor.chain().focus().toggleBold().run()}
@@ -152,7 +152,7 @@ export function RichTextEditor({
           >
             <UnderlineIcon className="h-3.5 w-3.5" />
           </button>
-          <span className="mx-1 h-4 w-px bg-slate-300" />
+          <span className="mx-1 h-4 w-px bg-strong" />
           <button
             type="button"
             onClick={() => editor.chain().focus().setTextAlign('left').run()}
@@ -177,7 +177,7 @@ export function RichTextEditor({
           >
             <AlignRight className="h-3.5 w-3.5" />
           </button>
-          <span className="mx-1 h-4 w-px bg-slate-300" />
+          <span className="mx-1 h-4 w-px bg-strong" />
           <button
             type="button"
             onClick={() => editor.chain().focus().toggleBulletList().run()}
@@ -212,12 +212,12 @@ export function RichTextEditor({
           >
             <SeparatorHorizontal className="h-3.5 w-3.5" />
           </button>
-          <span className="mx-1 h-4 w-px bg-slate-300" />
+          <span className="mx-1 h-4 w-px bg-strong" />
           <button
             type="button"
             onClick={() => editor.chain().focus().undo().run()}
             disabled={!editor.can().undo()}
-            className={`${btnCls(false)} disabled:opacity-40`}
+            className={`${btnCls(false)} disabled:opacity-35`}
             title="Undo"
           >
             <Undo className="h-3.5 w-3.5" />
@@ -226,7 +226,7 @@ export function RichTextEditor({
             type="button"
             onClick={() => editor.chain().focus().redo().run()}
             disabled={!editor.can().redo()}
-            className={`${btnCls(false)} disabled:opacity-40`}
+            className={`${btnCls(false)} disabled:opacity-35`}
             title="Redo"
           >
             <Redo className="h-3.5 w-3.5" />
@@ -238,10 +238,10 @@ export function RichTextEditor({
                   value={searchQuery}
                   onChange={(e) => handleSearch(e.target.value)}
                   placeholder="Find in text..."
-                  className="w-36 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  className="w-36 rounded-md border px-2 py-1 text-xs"
                 />
                 {matchCount !== null && (
-                  <span className="text-[11px] font-medium text-slate-500">
+                  <span className="text-[11px] font-medium text-muted tabular-nums">
                     {matchCount} match{matchCount === 1 ? '' : 'es'}
                   </span>
                 )}
@@ -259,11 +259,11 @@ export function RichTextEditor({
         </div>
       )}
 
-      <div className="min-h-[420px] max-h-[680px] overflow-y-auto bg-slate-100/70 p-6">
-        <div className="mx-auto max-w-3xl rounded-lg border border-slate-200 bg-white px-10 py-8 shadow-xs">
+      <div className="min-h-[440px] max-h-[700px] overflow-y-auto bg-app/75 p-4 sm:p-6">
+        <div className="mx-auto max-w-3xl rounded-xl border border-subtle bg-surface px-6 sm:px-10 py-8 text-primary leading-relaxed">
           <EditorContent
             editor={editor}
-            className="prose prose-sm max-w-none focus:outline-none [&_.ProseMirror]:min-h-[360px] [&_.ProseMirror]:outline-none [&_.ProseMirror_table]:w-full [&_.ProseMirror_table]:border-collapse [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-slate-300 [&_.ProseMirror_td]:p-2 [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-slate-300 [&_.ProseMirror_th]:bg-indigo-50 [&_.ProseMirror_th]:p-2 [&_.ProseMirror_th]:text-left [&_.ProseMirror_h1]:text-xl [&_.ProseMirror_h1]:font-bold [&_.ProseMirror_h2]:text-base [&_.ProseMirror_h2]:font-semibold [&_.ProseMirror_h2]:mt-4 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5"
+            className="max-w-none text-sm focus:outline-none [&_.ProseMirror]:min-h-[380px] [&_.ProseMirror]:outline-none [&_.ProseMirror_p]:my-2.5 [&_.ProseMirror_table]:w-full [&_.ProseMirror_table]:border-collapse [&_.ProseMirror_table]:my-4 [&_.ProseMirror_td]:border [&_.ProseMirror_td]:border-strong [&_.ProseMirror_td]:p-2 [&_.ProseMirror_th]:border [&_.ProseMirror_th]:border-strong [&_.ProseMirror_th]:bg-elevated [&_.ProseMirror_th]:p-2 [&_.ProseMirror_th]:text-left [&_.ProseMirror_th]:font-semibold [&_.ProseMirror_h1]:text-xl [&_.ProseMirror_h1]:font-semibold [&_.ProseMirror_h1]:tracking-tight [&_.ProseMirror_h1]:mb-3 [&_.ProseMirror_h2]:text-base [&_.ProseMirror_h2]:font-semibold [&_.ProseMirror_h2]:mt-5 [&_.ProseMirror_h2]:mb-2 [&_.ProseMirror_h3]:text-sm [&_.ProseMirror_h3]:font-semibold [&_.ProseMirror_h3]:mt-4 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5 [&_.ProseMirror_ol]:my-2 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5 [&_.ProseMirror_ul]:my-2 [&_.ProseMirror_hr]:my-6 [&_.ProseMirror_hr]:border-strong [&_.ProseMirror_p.is-editor-empty:first-child::before]:text-muted [&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none [&_.ProseMirror_p.is-editor-empty:first-child::before]:h-0"
           />
         </div>
       </div>

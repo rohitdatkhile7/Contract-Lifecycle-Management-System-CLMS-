@@ -8,8 +8,12 @@ import {
   ArrowUpDown,
   FileText,
   Paperclip,
+  Archive,
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import { contractsApi, departmentsApi } from '../../api/domain.api';
+import { getApiErrorMessage } from '../../api/axiosClient';
 import {
   Contract,
   ContractStatus,
@@ -24,12 +28,16 @@ import {
   formatCurrency,
   formatDate,
 } from '../../utils/formatters';
+import { useAppDispatch } from '../../store/hooks';
+import { pushToast } from '../../store/slices/uiSlice';
 import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   LoadingSkeleton,
+  PageHeader,
   PaginationBar,
 } from '../../components/ui/UiPrimitives';
 import { PermissionGate } from '../../components/auth/ProtectedRoute';
@@ -63,14 +71,17 @@ const ALL_COLUMNS: Array<{ key: ColumnKey; label: string }> = [
 ];
 
 export function ContractsListPage({ title = 'Contract Repository' }: { title?: string }) {
-  const [searchParams] = useSearchParams();
+  const dispatch = useAppDispatch();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
 
+  const [qInput, setQInput] = useState(searchParams.get('q') || '');
   const [q, setQ] = useState(searchParams.get('q') || '');
   const [departmentId, setDepartmentId] = useState('');
   const [contractTypeId, setContractTypeId] = useState('');
@@ -88,12 +99,36 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
     new Set(['contractNumber', 'category', 'department', 'counterparty', 'value', 'expirationDate', 'status'])
   );
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkArchiveConfirm, setBulkArchiveConfirm] = useState(false);
+  const [bulkWorking, setBulkWorking] = useState(false);
+
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
     const paramQ = searchParams.get('q');
-    if (paramQ !== null) setQ(paramQ);
-  }, [searchParams]);
+    if (paramQ !== null) {
+      setQInput(paramQ);
+      setQ(paramQ);
+    }
+    if (searchParams.get('new') === '1') {
+      setModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  // Debounce search query
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (qInput !== q) {
+        setQ(qInput);
+        setPage(1);
+      }
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [qInput, q]);
 
   useEffect(() => {
     Promise.all([departmentsApi.list(), contractsApi.listTypes()]).then(([d, t]) => {
@@ -104,6 +139,7 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
 
   const loadContracts = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await contractsApi.list({
         page,
@@ -120,6 +156,9 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
       });
       setContracts(res.data);
       setMeta(res.meta);
+      setSelectedIds(new Set());
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to load contracts'));
     } finally {
       setLoading(false);
     }
@@ -149,6 +188,7 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
   };
 
   const resetFilters = () => {
+    setQInput('');
     setQ('');
     setDepartmentId('');
     setContractTypeId('');
@@ -159,36 +199,89 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
     setPage(1);
   };
 
+  const allOnPageSelected =
+    contracts.length > 0 && contracts.every((c) => selectedIds.has(c.id));
+
+  const toggleSelectAll = () => {
+    if (allOnPageSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(contracts.map((c) => c.id)));
+    }
+  };
+
+  const toggleRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const archivableSelection = contracts.filter(
+    (c) => selectedIds.has(c.id) && c.status !== 'ARCHIVED'
+  );
+
+  const handleBulkArchive = async () => {
+    if (archivableSelection.length === 0) return;
+    setBulkWorking(true);
+    let succeeded = 0;
+    let failed = 0;
+    for (const item of archivableSelection) {
+      try {
+        await contractsApi.archive(item.id, 'Bulk archived from repository');
+        succeeded += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBulkWorking(false);
+    setBulkArchiveConfirm(false);
+    dispatch(
+      pushToast({
+        type: failed > 0 ? 'info' : 'success',
+        title: `Archived ${succeeded} contract${succeeded === 1 ? '' : 's'}`,
+        ...(failed > 0 ? { description: `${failed} contract(s) could not be archived.` } : {}),
+      })
+    );
+    loadContracts();
+  };
+
+  const activeFiltersCount = [
+    departmentId,
+    contractTypeId,
+    status,
+    expirationFrom,
+    expirationTo,
+    includeArchived ? '1' : '',
+  ].filter(Boolean).length;
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">{title}</h1>
-          <p className="text-sm text-slate-500">
-            Centralized, access-controlled repository across all departments and counterparties.
-          </p>
-        </div>
-        <PermissionGate permission="contracts:create">
-          <Button onClick={() => setModalOpen(true)}>
-            <Plus className="h-4 w-4" /> New Contract
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        title={title}
+        subtitle="Centralized, access-controlled repository across departments and counterparties."
+        actions={
+          <PermissionGate permission="contracts:create">
+            <Button onClick={() => setModalOpen(true)}>
+              <Plus className="h-4 w-4" /> New Contract
+            </Button>
+          </PermissionGate>
+        }
+      />
 
-      {/* Toolbar */}
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      {/* Search & Filter Toolbar */}
+      <Card className="p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[230px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
             <input
               type="text"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search by contract title, reference #, or counterparty..."
-              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              value={qInput}
+              onChange={(e) => setQInput(e.target.value)}
+              placeholder="Search by title, reference #, or counterparty..."
+              className="w-full rounded-lg border py-1.5 pl-8.5 pr-3 text-sm"
             />
           </div>
 
@@ -198,7 +291,8 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
               setStatus(e.target.value as ContractStatus | '');
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            aria-label="Filter by status"
+            className="rounded-lg border px-3 py-1.5 text-sm"
           >
             <option value="">All Statuses</option>
             {Object.entries(STATUS_STYLE).map(([k, v]) => (
@@ -208,27 +302,34 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
             ))}
           </select>
 
-          <Button variant="outline" onClick={() => setFiltersOpen(!filtersOpen)}>
-            <SlidersHorizontal className="h-4 w-4" /> Filters
+          <Button
+            variant={filtersOpen || activeFiltersCount > 0 ? 'secondary' : 'outline'}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
           </Button>
 
           <div className="relative">
             <Button variant="outline" onClick={() => setColsOpen(!colsOpen)}>
-              <Columns3 className="h-4 w-4" /> Columns
+              <Columns3 className="h-3.5 w-3.5" /> Columns
             </Button>
             {colsOpen && (
-              <div className="absolute right-0 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-30">
-                <div className="text-xs font-semibold text-slate-700 mb-2">Visible Columns</div>
+              <div className="absolute right-0 mt-2 w-52 rounded-xl border border-strong bg-surface p-3 shadow-2xl z-30">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2">
+                  Visible Columns
+                </div>
                 <div className="space-y-1.5">
                   {ALL_COLUMNS.map((col) => (
                     <label
                       key={col.key}
-                      className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                      className="flex items-center gap-2 text-xs text-primary cursor-pointer hover:text-accent"
                     >
                       <input
                         type="checkbox"
                         checked={visibleCols.has(col.key)}
                         onChange={() => toggleCol(col.key)}
+                        className="accent-[var(--accent-primary)]"
                       />
                       {col.label}
                     </label>
@@ -240,16 +341,16 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
         </div>
 
         {filtersOpen && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-t border-slate-200 pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-t border-subtle pt-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Department</label>
+              <label className="block text-[11px] font-medium text-secondary mb-1">Department</label>
               <select
                 value={departmentId}
                 onChange={(e) => {
                   setDepartmentId(e.target.value);
                   setPage(1);
                 }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm"
               >
                 <option value="">All Departments</option>
                 {departments.map((d) => (
@@ -260,14 +361,14 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+              <label className="block text-[11px] font-medium text-secondary mb-1">Category</label>
               <select
                 value={contractTypeId}
                 onChange={(e) => {
                   setContractTypeId(e.target.value);
                   setPage(1);
                 }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm"
               >
                 <option value="">All Categories</option>
                 {contractTypes.map((t) => (
@@ -278,7 +379,7 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
+              <label className="block text-[11px] font-medium text-secondary mb-1">
                 Expiring From
               </label>
               <input
@@ -288,11 +389,11 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
                   setExpirationFrom(e.target.value);
                   setPage(1);
                 }}
-                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Expiring To</label>
+              <label className="block text-[11px] font-medium text-secondary mb-1">Expiring To</label>
               <input
                 type="date"
                 value={expirationTo}
@@ -300,11 +401,11 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
                   setExpirationTo(e.target.value);
                   setPage(1);
                 }}
-                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                className="w-full rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm tabular-nums"
               />
             </div>
             <div className="flex flex-col justify-between">
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-5 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs font-medium text-primary pt-5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeArchived}
@@ -312,13 +413,14 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
                     setIncludeArchived(e.target.checked);
                     setPage(1);
                   }}
+                  className="accent-[var(--accent-primary)]"
                 />
                 Include Archived
               </label>
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-left text-xs font-medium text-indigo-600 hover:underline cursor-pointer"
+                className="text-left text-xs font-medium text-accent hover:underline cursor-pointer"
               >
                 Reset all filters
               </button>
@@ -327,12 +429,46 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
         )}
       </Card>
 
-      {/* Data Table */}
-      {loading ? (
+      {/* Bulk Selection Bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 font-medium text-primary">
+            <span className="tabular-nums">{selectedIds.size}</span> contract
+            {selectedIds.size === 1 ? '' : 's'} selected
+          </div>
+          <div className="flex items-center gap-2">
+            <PermissionGate permission="contracts:archive">
+              {archivableSelection.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setBulkArchiveConfirm(true)}
+                >
+                  <Archive className="h-3.5 w-3.5" /> Archive ({archivableSelection.length})
+                </Button>
+              )}
+            </PermissionGate>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+              <X className="h-3.5 w-3.5" /> Clear
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Error / Loading / Empty / Data Table */}
+      {error ? (
+        <Card className="p-8 text-center">
+          <AlertCircle className="mx-auto h-7 w-7 text-danger mb-2" />
+          <div className="text-sm font-medium text-primary">{error}</div>
+          <Button variant="outline" size="sm" className="mt-3" onClick={loadContracts}>
+            Retry
+          </Button>
+        </Card>
+      ) : loading ? (
         <LoadingSkeleton rows={6} />
       ) : contracts.length === 0 ? (
         <EmptyState
-          icon={<FileText className="h-6 w-6" />}
+          icon={<FileText className="h-5 w-5" />}
           title="No contracts match your criteria"
           description="Create a new contract record or broaden your repository search filters."
           action={
@@ -346,131 +482,160 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-subtle bg-elevated/60 text-[11px] font-medium uppercase tracking-wider text-muted">
                 <tr>
-                  {visibleCols.has('contractNumber') && <th className="px-4 py-3">Ref #</th>}
-                  <th className="px-4 py-3">
+                  <th className="w-10 px-3.5 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all contracts on page"
+                      checked={allOnPageSelected}
+                      onChange={toggleSelectAll}
+                      className="accent-[var(--accent-primary)] cursor-pointer"
+                    />
+                  </th>
+                  {visibleCols.has('contractNumber') && <th className="px-3.5 py-2.5">Ref #</th>}
+                  <th className="px-3.5 py-2.5">
                     <button
                       onClick={() => toggleSort('title')}
-                      className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                      className="inline-flex items-center gap-1 hover:text-primary cursor-pointer"
                     >
                       Contract Title <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
-                  {visibleCols.has('category') && <th className="px-4 py-3">Category</th>}
-                  {visibleCols.has('department') && <th className="px-4 py-3">Department</th>}
-                  {visibleCols.has('counterparty') && <th className="px-4 py-3">Counterparty</th>}
-                  {visibleCols.has('owner') && <th className="px-4 py-3">Owner</th>}
+                  {visibleCols.has('category') && <th className="px-3.5 py-2.5">Category</th>}
+                  {visibleCols.has('department') && <th className="px-3.5 py-2.5">Department</th>}
+                  {visibleCols.has('counterparty') && <th className="px-3.5 py-2.5">Counterparty</th>}
+                  {visibleCols.has('owner') && <th className="px-3.5 py-2.5">Owner</th>}
                   {visibleCols.has('value') && (
-                    <th className="px-4 py-3">
+                    <th className="px-3.5 py-2.5">
                       <button
                         onClick={() => toggleSort('contractValue')}
-                        className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                        className="inline-flex items-center gap-1 hover:text-primary cursor-pointer"
                       >
                         Value <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
                   )}
-                  {visibleCols.has('effectiveDate') && <th className="px-4 py-3">Effective</th>}
+                  {visibleCols.has('effectiveDate') && <th className="px-3.5 py-2.5">Effective</th>}
                   {visibleCols.has('expirationDate') && (
-                    <th className="px-4 py-3">
+                    <th className="px-3.5 py-2.5">
                       <button
                         onClick={() => toggleSort('expirationDate')}
-                        className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                        className="inline-flex items-center gap-1 hover:text-primary cursor-pointer"
                       >
                         Expiration <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
                   )}
-                  {visibleCols.has('priority') && <th className="px-4 py-3">Priority</th>}
-                  {visibleCols.has('confidentiality') && <th className="px-4 py-3">Class</th>}
-                  {visibleCols.has('status') && <th className="px-4 py-3">Status</th>}
+                  {visibleCols.has('priority') && <th className="px-3.5 py-2.5">Priority</th>}
+                  {visibleCols.has('confidentiality') && <th className="px-3.5 py-2.5">Class</th>}
+                  {visibleCols.has('status') && <th className="px-3.5 py-2.5">Status</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {contracts.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                    {visibleCols.has('contractNumber') && (
-                      <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
-                        {c.contractNumber}
+              <tbody className="divide-y divide-subtle">
+                {contracts.map((c) => {
+                  const isSelected = selectedIds.has(c.id);
+                  return (
+                    <tr
+                      key={c.id}
+                      className={`transition-colors ${
+                        isSelected ? 'bg-accent-soft/35' : 'hover:bg-hover/60'
+                      }`}
+                    >
+                      <td className="px-3.5 py-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${c.title}`}
+                          checked={isSelected}
+                          onChange={() => toggleRow(c.id)}
+                          className="accent-[var(--accent-primary)] cursor-pointer"
+                        />
                       </td>
-                    )}
-                    <td className="px-4 py-3 min-w-[220px]">
-                      <Link
-                        to={`/contracts/${c.id}`}
-                        className="font-semibold text-slate-900 hover:text-indigo-600"
-                      >
-                        {c.title}
-                      </Link>
-                      {(c._count?.documents ?? 0) > 0 && (
-                        <span className="ml-2 inline-flex items-center gap-0.5 text-[11px] text-slate-400">
-                          <Paperclip className="h-3 w-3" />
-                          {c._count?.documents}
-                        </span>
+                      {visibleCols.has('contractNumber') && (
+                        <td className="px-3.5 py-2.5 font-mono text-xs text-secondary whitespace-nowrap tabular-nums">
+                          {c.contractNumber}
+                        </td>
                       )}
-                    </td>
-                    {visibleCols.has('category') && (
-                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                        {c.contractType.code}
-                      </td>
-                    )}
-                    {visibleCols.has('department') && (
-                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                        {c.department.name}
-                      </td>
-                    )}
-                    {visibleCols.has('counterparty') && (
-                      <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 min-w-[220px]">
                         <Link
-                          to={`/counterparties/${c.counterparty.id}`}
-                          className="hover:text-indigo-600 hover:underline"
+                          to={`/contracts/${c.id}`}
+                          className="font-medium text-primary hover:text-accent transition-colors"
                         >
-                          {c.counterparty.name}
+                          {c.title}
                         </Link>
+                        {(c._count?.documents ?? 0) > 0 && (
+                          <span className="ml-2 inline-flex items-center gap-0.5 text-[11px] text-muted tabular-nums">
+                            <Paperclip className="h-3 w-3" />
+                            {c._count?.documents}
+                          </span>
+                        )}
                       </td>
-                    )}
-                    {visibleCols.has('owner') && (
-                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                        {c.owner.firstName} {c.owner.lastName}
-                      </td>
-                    )}
-                    {visibleCols.has('value') && (
-                      <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
-                        {formatCurrency(c.contractValue, c.currency)}
-                      </td>
-                    )}
-                    {visibleCols.has('effectiveDate') && (
-                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                        {formatDate(c.effectiveDate)}
-                      </td>
-                    )}
-                    {visibleCols.has('expirationDate') && (
-                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                        {formatDate(c.expirationDate)}
-                      </td>
-                    )}
-                    {visibleCols.has('priority') && (
-                      <td className="px-4 py-3">
-                        <Badge className={PRIORITY_STYLE[c.priority]}>{c.priority}</Badge>
-                      </td>
-                    )}
-                    {visibleCols.has('confidentiality') && (
-                      <td className="px-4 py-3">
-                        <Badge className={CONFIDENTIALITY_STYLE[c.confidentiality]}>
-                          {c.confidentiality}
-                        </Badge>
-                      </td>
-                    )}
-                    {visibleCols.has('status') && (
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <Badge className={STATUS_STYLE[c.status].badgeClass}>
-                          {STATUS_STYLE[c.status].label}
-                        </Badge>
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                      {visibleCols.has('category') && (
+                        <td className="px-3.5 py-2.5 text-xs text-secondary whitespace-nowrap">
+                          {c.contractType.code}
+                        </td>
+                      )}
+                      {visibleCols.has('department') && (
+                        <td className="px-3.5 py-2.5 text-xs text-secondary whitespace-nowrap">
+                          {c.department.name}
+                        </td>
+                      )}
+                      {visibleCols.has('counterparty') && (
+                        <td className="px-3.5 py-2.5 text-secondary whitespace-nowrap">
+                          <Link
+                            to={`/counterparties/${c.counterparty.id}`}
+                            className="hover:text-accent hover:underline"
+                          >
+                            {c.counterparty.name}
+                          </Link>
+                        </td>
+                      )}
+                      {visibleCols.has('owner') && (
+                        <td className="px-3.5 py-2.5 text-xs text-secondary whitespace-nowrap">
+                          {c.owner.firstName} {c.owner.lastName}
+                        </td>
+                      )}
+                      {visibleCols.has('value') && (
+                        <td className="px-3.5 py-2.5 font-medium text-primary whitespace-nowrap tabular-nums">
+                          {formatCurrency(c.contractValue, c.currency)}
+                        </td>
+                      )}
+                      {visibleCols.has('effectiveDate') && (
+                        <td className="px-3.5 py-2.5 text-xs text-secondary whitespace-nowrap tabular-nums">
+                          {formatDate(c.effectiveDate)}
+                        </td>
+                      )}
+                      {visibleCols.has('expirationDate') && (
+                        <td className="px-3.5 py-2.5 text-xs text-secondary whitespace-nowrap tabular-nums">
+                          {formatDate(c.expirationDate)}
+                        </td>
+                      )}
+                      {visibleCols.has('priority') && (
+                        <td className="px-3.5 py-2.5">
+                          <Badge className={PRIORITY_STYLE[c.priority]}>{c.priority}</Badge>
+                        </td>
+                      )}
+                      {visibleCols.has('confidentiality') && (
+                        <td className="px-3.5 py-2.5">
+                          <Badge className={CONFIDENTIALITY_STYLE[c.confidentiality]}>
+                            {c.confidentiality}
+                          </Badge>
+                        </td>
+                      )}
+                      {visibleCols.has('status') && (
+                        <td className="px-3.5 py-2.5 whitespace-nowrap">
+                          <Badge
+                            className={STATUS_STYLE[c.status].badgeClass}
+                            dotClass={STATUS_STYLE[c.status].dotColor}
+                          >
+                            {STATUS_STYLE[c.status].label}
+                          </Badge>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -482,6 +647,17 @@ export function ContractsListPage({ title = 'Contract Repository' }: { title?: s
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onSaved={() => loadContracts()}
+      />
+
+      <ConfirmDialog
+        open={bulkArchiveConfirm}
+        onClose={() => setBulkArchiveConfirm(false)}
+        onConfirm={handleBulkArchive}
+        title="Archive Selected Contracts"
+        description={`Move ${archivableSelection.length} selected contract(s) to Archived status? Audit history and documents remain preserved.`}
+        confirmLabel={`Archive (${archivableSelection.length})`}
+        variant="primary"
+        loading={bulkWorking}
       />
     </div>
   );

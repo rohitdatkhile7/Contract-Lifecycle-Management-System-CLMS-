@@ -79,11 +79,11 @@ export function DynamicFormRenderer({
 
         return (
           <div key={field.fieldKey}>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {field.label} {field.isRequired && <span className="text-rose-600">*</span>}
+            <label className="block text-xs font-medium text-secondary mb-1">
+              {field.label} {field.isRequired && <span className="text-danger">*</span>}
             </label>
             {field.description && (
-              <p className="text-[11px] text-slate-500 mb-1">{field.description}</p>
+              <p className="text-[11px] text-muted mb-1.5">{field.description}</p>
             )}
 
             {field.fieldType === 'LONG_TEXT' || field.fieldType === 'ADDRESS' ? (
@@ -93,14 +93,14 @@ export function DynamicFormRenderer({
                 value={val}
                 placeholder={field.placeholder || ''}
                 onChange={(e) => setVal(field.fieldKey, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+                className="w-full rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
               />
             ) : field.fieldType === 'DROPDOWN' ? (
               <select
                 disabled={disabled}
                 value={val}
                 onChange={(e) => setVal(field.fieldKey, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-50"
+                className="w-full rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
               >
                 <option value="">Select...</option>
                 {(field.options || []).map((opt) => (
@@ -117,7 +117,7 @@ export function DynamicFormRenderer({
                   return (
                     <label
                       key={opt.value}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-subtle bg-elevated/60 px-2.5 py-1.5 text-xs text-primary cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -129,6 +129,7 @@ export function DynamicFormRenderer({
                             checked ? arr.filter((v) => v !== opt.value) : [...arr, opt.value]
                           )
                         }
+                        className="accent-[var(--accent-primary)]"
                       />
                       {opt.label}
                     </label>
@@ -140,7 +141,7 @@ export function DynamicFormRenderer({
                 {(field.options || []).map((opt) => (
                   <label
                     key={opt.value}
-                    className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer"
+                    className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer"
                   >
                     <input
                       type="radio"
@@ -148,18 +149,20 @@ export function DynamicFormRenderer({
                       disabled={disabled}
                       checked={val === opt.value}
                       onChange={() => setVal(field.fieldKey, opt.value)}
+                      className="accent-[var(--accent-primary)]"
                     />
                     {opt.label}
                   </label>
                 ))}
               </div>
             ) : field.fieldType === 'CHECKBOX' ? (
-              <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer">
                 <input
                   type="checkbox"
                   disabled={disabled}
                   checked={Boolean(val)}
                   onChange={(e) => setVal(field.fieldKey, e.target.checked)}
+                  className="accent-[var(--accent-primary)]"
                 />
                 {field.placeholder || 'Yes / Confirmed'}
               </label>
@@ -168,7 +171,7 @@ export function DynamicFormRenderer({
                 disabled={disabled}
                 value={val}
                 onChange={(e) => setVal(field.fieldKey, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
               >
                 <option value="">Select Counterparty...</option>
                 {counterparties.map((c) => (
@@ -182,7 +185,7 @@ export function DynamicFormRenderer({
                 disabled={disabled}
                 value={val}
                 onChange={(e) => setVal(field.fieldKey, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
               >
                 <option value="">Select Department...</option>
                 {departments.map((d) => (
@@ -196,7 +199,7 @@ export function DynamicFormRenderer({
                 disabled={disabled}
                 value={val}
                 onChange={(e) => setVal(field.fieldKey, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
               >
                 <option value="">Select User...</option>
                 {users.map((u) => (
@@ -220,11 +223,11 @@ export function DynamicFormRenderer({
                 value={val}
                 placeholder={field.placeholder || ''}
                 onChange={(e) => setVal(field.fieldKey, e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+                className="w-full rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
               />
             )}
 
-            {err && <p className="mt-1 text-xs text-rose-600">{err}</p>}
+            {err && <p className="mt-1 text-xs text-danger">{err}</p>}
           </div>
         );
       })}
