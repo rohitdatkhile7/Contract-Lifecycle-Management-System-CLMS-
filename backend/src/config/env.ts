@@ -13,6 +13,7 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN_REGEX: z.string().optional(),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   LOCAL_STORAGE_DIR: z.string().default('./storage'),
   MAX_FILE_SIZE_MB: z.coerce.number().int().positive().default(25),
@@ -35,5 +36,6 @@ if (!parsed.success) {
 
 export const env = {
   ...parsed.data,
-  corsOriginList: parsed.data.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+  corsOriginList: parsed.data.CORS_ORIGINS.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
+  corsOriginRegex: parsed.data.CORS_ORIGIN_REGEX ? new RegExp(parsed.data.CORS_ORIGIN_REGEX) : null,
 };

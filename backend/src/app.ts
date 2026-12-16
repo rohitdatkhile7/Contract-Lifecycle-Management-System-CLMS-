@@ -59,13 +59,22 @@ export function createApp() {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || env.corsOriginList.includes(origin)) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.replace(/\/$/, '');
+        if (
+          env.corsOriginList.includes(normalized) ||
+          (env.corsOriginRegex && env.corsOriginRegex.test(normalized))
+        ) {
           callback(null, true);
         } else {
           callback(new Error(`Origin ${origin} not allowed by CORS`));
         }
       },
       credentials: true,
+      exposedHeaders: ['Content-Disposition'],
     })
   );
   app.use(compression());

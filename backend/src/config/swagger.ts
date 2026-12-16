@@ -12,8 +12,8 @@ const options: swaggerJsdoc.Options = {
     },
     servers: [
       {
-        url: `http://localhost:${env.PORT}${env.API_PREFIX}`,
-        description: 'Local Development Server',
+        url: env.API_PREFIX,
+        description: 'Current API Server',
       },
     ],
     components: {
@@ -27,7 +27,7 @@ const options: swaggerJsdoc.Options = {
     },
     security: [{ bearerAuth: [] }],
   },
-  apis: ['./src/modules/**/*.routes.ts'],
+  apis: ['./src/modules/**/*.routes.ts', './dist/modules/**/*.routes.js'],
 };
 
 export const swaggerSpec = swaggerJsdoc(options);

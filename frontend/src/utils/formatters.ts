@@ -1,4 +1,10 @@
-import { ContractPriority, ContractStatus, ConfidentialityLevel } from '../types';
+import {
+  ContractPriority,
+  ContractRequestStatus,
+  ContractStatus,
+  ConfidentialityLevel,
+  TaskStatus,
+} from '../types';
 
 export function formatCurrency(value: string | number | null | undefined, currency = 'USD'): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -50,30 +56,81 @@ export function daysUntil(dateStr: string | null | undefined): number | null {
 
 export const STATUS_STYLE: Record<
   ContractStatus,
-  { label: string; badgeClass: string }
+  { label: string; dotColor: string; badgeClass: string }
 > = {
-  DRAFT: { label: 'Draft', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
-  PENDING_REVIEW: { label: 'Pending Review', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
-  UNDER_REVIEW: { label: 'Under Review', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
-  APPROVED: { label: 'Approved', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  ACTIVE: { label: 'Active', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  EXPIRED: { label: 'Expired', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
-  TERMINATED: { label: 'Terminated', badgeClass: 'bg-red-50 text-red-700 border-red-200' },
-  ARCHIVED: { label: 'Archived', badgeClass: 'bg-zinc-100 text-zinc-600 border-zinc-200' },
+  DRAFT: {
+    label: 'Draft',
+    dotColor: 'bg-zinc-400',
+    badgeClass: 'bg-elevated text-secondary border-subtle',
+  },
+  PENDING_REVIEW: {
+    label: 'Pending Review',
+    dotColor: 'bg-warning',
+    badgeClass: 'bg-warning-soft text-warning border-warning/25',
+  },
+  UNDER_REVIEW: {
+    label: 'Under Review',
+    dotColor: 'bg-info',
+    badgeClass: 'bg-info-soft text-info border-info/25',
+  },
+  APPROVED: {
+    label: 'Approved',
+    dotColor: 'bg-accent-secondary',
+    badgeClass: 'bg-accent-soft text-accent border-accent/25',
+  },
+  ACTIVE: {
+    label: 'Active',
+    dotColor: 'bg-success',
+    badgeClass: 'bg-success-soft text-success border-success/25',
+  },
+  EXPIRED: {
+    label: 'Expired',
+    dotColor: 'bg-danger',
+    badgeClass: 'bg-danger-soft text-danger border-danger/25',
+  },
+  TERMINATED: {
+    label: 'Terminated',
+    dotColor: 'bg-danger',
+    badgeClass: 'bg-danger-soft text-danger border-danger/25',
+  },
+  ARCHIVED: {
+    label: 'Archived',
+    dotColor: 'bg-muted',
+    badgeClass: 'bg-elevated text-muted border-subtle',
+  },
 };
 
 export const PRIORITY_STYLE: Record<ContractPriority, string> = {
-  LOW: 'bg-slate-100 text-slate-600',
-  MEDIUM: 'bg-blue-50 text-blue-700',
-  HIGH: 'bg-orange-50 text-orange-700',
-  CRITICAL: 'bg-rose-100 text-rose-800',
+  LOW: 'bg-elevated text-secondary border-subtle',
+  MEDIUM: 'bg-info-soft text-info border-info/25',
+  HIGH: 'bg-warning-soft text-warning border-warning/25',
+  CRITICAL: 'bg-danger-soft text-danger border-danger/25',
 };
 
 export const CONFIDENTIALITY_STYLE: Record<ConfidentialityLevel, string> = {
-  PUBLIC: 'bg-emerald-50 text-emerald-700',
-  INTERNAL: 'bg-slate-100 text-slate-700',
-  CONFIDENTIAL: 'bg-amber-50 text-amber-800',
-  RESTRICTED: 'bg-rose-50 text-rose-800',
+  PUBLIC: 'bg-success-soft text-success border-success/25',
+  INTERNAL: 'bg-elevated text-secondary border-subtle',
+  CONFIDENTIAL: 'bg-warning-soft text-warning border-warning/25',
+  RESTRICTED: 'bg-danger-soft text-danger border-danger/25',
+};
+
+export const REQUEST_STATUS_STYLE: Record<ContractRequestStatus, string> = {
+  DRAFT: 'bg-elevated text-secondary border-subtle',
+  SUBMITTED: 'bg-info-soft text-info border-info/25',
+  PROCESSING: 'bg-accent-soft text-accent border-accent/25',
+  ASSIGNED: 'bg-warning-soft text-warning border-warning/25',
+  IN_DRAFTING: 'bg-accent-soft text-accent border-accent/25',
+  COMPLETED: 'bg-success-soft text-success border-success/25',
+  CANCELLED: 'bg-elevated text-muted border-subtle',
+  REJECTED: 'bg-danger-soft text-danger border-danger/25',
+};
+
+export const TASK_STATUS_STYLE: Record<TaskStatus, string> = {
+  PENDING: 'bg-warning-soft text-warning border-warning/25',
+  IN_PROGRESS: 'bg-info-soft text-info border-info/25',
+  COMPLETED: 'bg-success-soft text-success border-success/25',
+  CANCELLED: 'bg-elevated text-muted border-subtle',
+  OVERDUE: 'bg-danger-soft text-danger border-danger/25',
 };
 
 export const ALLOWED_STATUS_TRANSITIONS: Record<ContractStatus, ContractStatus[]> = {

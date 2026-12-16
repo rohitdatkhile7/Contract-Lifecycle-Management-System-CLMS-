@@ -19,6 +19,7 @@ A production-ready, multi-tenant **Contract Lifecycle Management System** built 
 - [Phase 2 Database ER Diagram](./docs/12-PHASE2-DATABASE-ER-DIAGRAM.md)
 - [Phase 2 API Specification](./docs/13-PHASE2-API-SPECIFICATION.md)
 - [Phase 2 Testing & Deployment](./docs/14-PHASE2-TESTING-AND-DEPLOYMENT.md)
+- [Zero-Cost Production Deployment (Cloudflare Pages + Oracle Always Free)](./docs/15-ZERO-COST-PRODUCTION-DEPLOYMENT.md)
 
 ## Quick Start (Local Development)
 See [Setup & Deployment Guide](./docs/10-SETUP-AND-DEPLOYMENT.md) for full instructions, including zero-install embedded PostgreSQL (`npm run db:dev`) and Docker Compose (`docker compose up`).

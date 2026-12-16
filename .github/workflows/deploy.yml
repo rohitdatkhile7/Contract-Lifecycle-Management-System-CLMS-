@@ -1,0 +1,95 @@
+name: Verify and Deploy Enterprise CLMS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Build & Test (Backend + Frontend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install & Build Backend
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npm run build
+
+      - name: Run Backend Tests (against embedded PGlite Postgres)
+        working-directory: backend
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public&sslmode=disable&connection_limit=1&pgbouncer=true
+          JWT_ACCESS_SECRET: ci-test-access-secret-minimum-32-chars-long
+          JWT_REFRESH_SECRET: ci-test-refresh-secret-minimum-32-chars-long
+        run: |
+          nohup npm run db:dev > /tmp/pglite.log 2>&1 &
+          sleep 3
+          npx prisma migrate deploy
+          npm test
+
+      - name: Install & Build Frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '/api/v1' }}
+        run: |
+          npm ci
+          npm run build
+
+  deploy-frontend:
+    name: Deploy Frontend to Cloudflare Pages
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Frontend for Cloudflare Pages
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CF_PAGES_PROJECT || 'verdict-clms' }}
+          workingDirectory: frontend
+
+  deploy-backend:
+    name: Deploy Backend Stack to Oracle Cloud VM
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH Deploy to Oracle Always Free VM
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.OCI_VM_HOST }}
+          username: ${{ secrets.OCI_VM_USER || 'ubuntu' }}
+          key: ${{ secrets.OCI_VM_SSH_KEY }}
+          script: |
+            cd /opt/clms
+            git pull origin main
+            docker compose --env-file deploy/oracle/.env -f deploy/oracle/docker-compose.prod.yml up -d --build
+            docker image prune -f
+            sleep 5
+            curl -fsS https://${{ vars.API_DOMAIN }}/api/v1/health
