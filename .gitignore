@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.env
+backend/.env
+frontend/.env
+backend/storage/
+backend/.pgdata/
+*.log
+.DS_Store
